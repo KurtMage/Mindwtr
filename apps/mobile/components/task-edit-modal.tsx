@@ -1158,8 +1158,8 @@ function TaskEditModalInner({
         updateTagInput,
         visibleAttachments,
     ]);
-    const renderField = useCallback((fieldId: TaskEditorFieldId) => (
-        <TaskEditFieldRenderer fieldId={fieldId} {...fieldRendererProps} />
+    const renderField = useCallback((fieldId: TaskEditorFieldId, overrides?: { autoFocusInput?: boolean; hideFieldHeading?: boolean }) => (
+        <TaskEditFieldRenderer fieldId={fieldId} {...fieldRendererProps} {...overrides} />
     ), [fieldRendererProps]);
     const handleViewStatusUpdate = useCallback((status: TaskStatus) => {
         requestStatusChange(status);

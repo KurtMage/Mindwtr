@@ -13,6 +13,8 @@ type TaskEditTokenFieldProps = TaskEditFieldRendererProps & {
 
 export function TaskEditTokenField({
     applyContextSuggestion,
+    autoFocusInput = false,
+    hideFieldHeading = false,
     applyTagSuggestion,
     commitContextDraft,
     commitTagDraft,
@@ -36,6 +38,12 @@ export function TaskEditTokenField({
     updateContextInput,
     updateTagInput,
 }: TaskEditTokenFieldProps) {
+    const inputRef = React.useRef<TextInput>(null);
+    React.useEffect(() => {
+        if (!autoFocusInput) return undefined;
+        const timer = setTimeout(() => inputRef.current?.focus(), 350);
+        return () => clearTimeout(timer);
+    }, [autoFocusInput]);
     const inputStyle = { backgroundColor: tc.inputBg, borderColor: tc.border, color: tc.text };
     const getQuickTokenChipStyle = (active: boolean) => ([
         styles.quickTokenChip,
@@ -49,13 +57,16 @@ export function TaskEditTokenField({
     if (fieldId === 'contexts') {
         return (
             <View style={styles.formGroup}>
+                {hideFieldHeading ? null : (
                 <FieldHeading
                     icon={AtSign}
                     label={t('taskEdit.contextsLabel')}
                     iconColor={tc.secondaryText}
                     labelStyle={[styles.label, { color: tc.secondaryText }]}
                 />
+                )}
                 <TextInput
+                    ref={inputRef}
                     style={[styles.input, inputStyle]}
                     value={contextInputDraft}
                     onChangeText={updateContextInput}
@@ -114,13 +125,16 @@ export function TaskEditTokenField({
 
     return (
         <View style={styles.formGroup}>
+            {hideFieldHeading ? null : (
             <FieldHeading
                 icon={Tag}
                 label={t('taskEdit.tagsLabel')}
                 iconColor={tc.secondaryText}
                 labelStyle={[styles.label, { color: tc.secondaryText }]}
             />
+            )}
             <TextInput
+                ref={inputRef}
                 style={[styles.input, inputStyle]}
                 value={tagInputDraft}
                 onChangeText={updateTagInput}

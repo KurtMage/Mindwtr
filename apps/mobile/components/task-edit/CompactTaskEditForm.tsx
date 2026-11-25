@@ -65,7 +65,7 @@ type CompactTaskEditFormProps = {
     projects: Project[];
     areas: Area[];
     sections: Section[];
-    renderField: (fieldId: TaskEditorFieldId) => ReactNode;
+    renderField: (fieldId: TaskEditorFieldId, overrides?: { autoFocusInput?: boolean; hideFieldHeading?: boolean }) => ReactNode;
     titleDraft: string;
     titleInputRef: React.RefObject<TextInput | null>;
     onTitleDraftChange: (text: string) => void;
@@ -115,6 +115,17 @@ function Sheet({
     children: ReactNode;
 }) {
     const insets = useSafeAreaInsets();
+    const [keyboardHeight, setKeyboardHeight] = useState(0);
+    useEffect(() => {
+        if (!visible || Platform.OS !== 'android') return undefined;
+        const show = Keyboard.addListener('keyboardDidShow', (event) => setKeyboardHeight(event.endCoordinates.height));
+        const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardHeight(0));
+        return () => {
+            show.remove();
+            hide.remove();
+            setKeyboardHeight(0);
+        };
+    }, [visible]);
     return (
         <Modal visible={visible} transparent statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={onClose}>
             <KeyboardAvoidingView
@@ -122,7 +133,7 @@ function Sheet({
                 behavior={Platform.OS === 'ios' ? 'padding' : undefined}
             >
                 <Pressable style={sheetStyles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel={doneLabel} />
-                <View style={[sheetStyles.panel, { backgroundColor: tc.cardBg, borderColor: tc.border, paddingBottom: 16 + insets.bottom }]}>
+                <View style={[sheetStyles.panel, { backgroundColor: tc.cardBg, borderColor: tc.border, paddingBottom: keyboardHeight > 0 ? 12 : 16 + insets.bottom, marginBottom: keyboardHeight }]}>
                     <View style={[sheetStyles.grabber, { backgroundColor: tc.border }]} />
                     <View style={sheetStyles.header}>
                         <Text style={[sheetStyles.title, { color: tc.text }]} accessibilityRole="header">{title}</Text>
@@ -453,7 +464,7 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
                 </View>
             </Sheet>
             <Sheet visible={sheet === 'contexts'} title={t('taskEdit.contextsLabel')} onClose={closeSheet} tc={tc} doneLabel={doneLabel}>
-                {renderField('contexts')}
+                {renderField('contexts', { autoFocusInput: true, hideFieldHeading: true })}
             </Sheet>
             <Sheet visible={sheet === 'schedule'} title={tFallback(t, 'taskEdit.schedulingLabel', 'Scheduling')} onClose={closeSheet} tc={tc} doneLabel={doneLabel}>
                 {SCHEDULE_FIELDS.filter(has).map((fieldId) => (
@@ -461,7 +472,7 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
                 ))}
             </Sheet>
             <Sheet visible={sheet === 'tags'} title={t('taskEdit.tagsLabel')} onClose={closeSheet} tc={tc} doneLabel={doneLabel}>
-                {renderField('tags')}
+                {renderField('tags', { autoFocusInput: true, hideFieldHeading: true })}
             </Sheet>
             <Sheet visible={sheet === 'priority'} title={t('taskEdit.priorityLabel')} onClose={closeSheet} tc={tc} doneLabel={doneLabel}>
                 {renderField('priority')}

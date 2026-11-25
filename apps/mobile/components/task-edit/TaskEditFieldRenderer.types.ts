@@ -115,6 +115,8 @@ export type TaskEditFieldRendererProps = {
     showDatePicker: ShowDatePickerMode;
     showDescriptionPreview: boolean;
     hideDescriptionHeader?: boolean;
+    autoFocusInput?: boolean;
+    hideFieldHeading?: boolean;
     styles: Record<string, any>;
     tagInputDraft: string;
     tagTokenSuggestions: string[];
