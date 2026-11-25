@@ -308,7 +308,7 @@ function TokenSearch({
     const add = (token: string) => {
         if (!isSelected(token)) onToggle(token);
         setQuery('');
-        requestAnimationFrame(() => inputRef.current?.focus());
+        setTimeout(() => inputRef.current?.focus(), 250);
     };
     const tokenChip = (key: string, label: string, onPress: () => void, trailing?: ReactNode, accent = false) => (
         <Pressable
@@ -340,7 +340,7 @@ function TokenSearch({
                 }}
                 blurOnSubmit={false}
                 submitBehavior="submit"
-                returnKeyType="done"
+                returnKeyType="next"
                 autoCapitalize="none"
                 autoCorrect={false}
                 placeholder={placeholder}
@@ -387,6 +387,9 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
     }, [props.checklistCount]);
     const [keyboardVisible, setKeyboardVisible] = useState(false);
     const [checklistEditing, setChecklistEditing] = useState(false);
+    useEffect(() => {
+        if (checklistVisible && props.checklistItems.length === 0) setChecklistEditing(true);
+    }, [checklistVisible, props.checklistItems.length]);
     const { titleFocused, onTitleFocusChange, descriptionFormat } = props;
     const setSheet = (next: SheetId | null) => {
         if (next) Keyboard.dismiss();
