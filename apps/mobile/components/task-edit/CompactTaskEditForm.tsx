@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import {
     ArrowLeft,
+    AtSign,
     CalendarDays,
     ChevronDown,
     CornerDownRight,
@@ -255,6 +256,21 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
         </Pressable>
     );
 
+    const railRow = (key: string, icon: ReactNode, children: ReactNode, onPress?: () => void) => (
+        <View key={key} style={styles.railRow}>
+            <Pressable
+                onPress={onPress}
+                disabled={!onPress}
+                style={styles.railIcon}
+                accessible={false}
+                importantForAccessibility="no"
+            >
+                {icon}
+            </Pressable>
+            <View style={styles.railContent}>{children}</View>
+        </View>
+    );
+
     const toolbarButton = (key: SheetId, label: string, icon: ReactNode) => (
         <Pressable
             key={key}
@@ -346,19 +362,21 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
             </View>
 
             <View style={styles.metaRows}>
-                {project && has('section') ? (
-                    <View style={styles.sectionRow}>
-                        <CornerDownRight size={16} color={tc.secondaryText} />
-                        {chip(
-                            'section',
-                            section?.title ?? tFallback(t, 'taskEdit.compact.noSection', 'No section'),
-                            onOpenSectionPicker,
-                            { muted: !section, wide: true, trailing: <ChevronDown size={16} color={tc.secondaryText} /> },
-                        )}
-                    </View>
+                {project && has('section') ? railRow(
+                    'section',
+                    <CornerDownRight size={18} color={tc.secondaryText} />,
+                    chip(
+                        'section',
+                        section?.title ?? tFallback(t, 'taskEdit.compact.noSection', 'No section'),
+                        onOpenSectionPicker,
+                        { muted: !section, wide: true, trailing: <ChevronDown size={16} color={tc.secondaryText} /> },
+                    ),
+                    onOpenSectionPicker,
                 ) : null}
-                {has('contexts') ? (
-                    <View style={styles.metaRow}>
+                {has('contexts') ? railRow(
+                    'contexts',
+                    <AtSign size={18} color={contexts.length > 0 ? tc.tint : tc.secondaryText} />,
+                    <>
                         {contexts.map((context) => chip(context, context, () => setSheet('contexts')))}
                         {contexts.length > 0
                             ? chip('add-context', '', () => setSheet('contexts'), {
@@ -366,27 +384,32 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
                                 muted: true,
                             })
                             : chip('add-context', tFallback(t, 'taskEdit.compact.addContext', '@context'), () => setSheet('contexts'), { muted: true })}
-                    </View>
+                    </>,
+                    () => setSheet('contexts'),
                 ) : null}
-                <Pressable
-                    onPress={() => setSheet('schedule')}
-                    style={styles.scheduleRow}
-                    accessibilityRole="button"
-                    accessibilityLabel={tFallback(t, 'taskEdit.schedulingLabel', 'Scheduling')}
-                >
-                    <CalendarDays size={18} color={scheduleParts.length > 0 ? tc.tint : tc.secondaryText} />
-                    {scheduleParts.length === 0 ? (
-                        <Text style={[styles.schedulePlaceholder, { color: tc.secondaryText }]}>
-                            {tFallback(t, 'taskEdit.schedulingLabel', 'Scheduling')}
-                        </Text>
-                    ) : scheduleParts.map((part) => (
-                        <View key={part.key} style={styles.scheduleItem}>
-                            <Text style={[styles.scheduleLabel, { color: tc.secondaryText }]}>{part.label}</Text>
-                            <Text style={[styles.scheduleValue, { color: tc.tint }]} numberOfLines={1}>{part.value}</Text>
-                        </View>
-                    ))}
-                    {hasRecurrence ? <Repeat size={14} color={tc.tint} /> : null}
-                </Pressable>
+                {railRow(
+                    'schedule',
+                    <CalendarDays size={18} color={scheduleParts.length > 0 ? tc.tint : tc.secondaryText} />,
+                    <Pressable
+                        onPress={() => setSheet('schedule')}
+                        style={styles.scheduleRow}
+                        accessibilityRole="button"
+                        accessibilityLabel={tFallback(t, 'taskEdit.schedulingLabel', 'Scheduling')}
+                    >
+                        {scheduleParts.length === 0 ? (
+                            <Text style={[styles.schedulePlaceholder, { color: tc.secondaryText }]}>
+                                {tFallback(t, 'taskEdit.schedulingLabel', 'Scheduling')}
+                            </Text>
+                        ) : scheduleParts.map((part) => (
+                            <View key={part.key} style={styles.scheduleItem}>
+                                <Text style={[styles.scheduleLabel, { color: tc.secondaryText }]}>{part.label}</Text>
+                                <Text style={[styles.scheduleValue, { color: tc.tint }]} numberOfLines={1}>{part.value}</Text>
+                            </View>
+                        ))}
+                        {hasRecurrence ? <Repeat size={14} color={tc.tint} /> : null}
+                    </Pressable>,
+                    () => setSheet('schedule'),
+                )}
             </View>
 
             <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} keyboardShouldPersistTaps="handled">
@@ -540,7 +563,6 @@ const styles = StyleSheet.create({
         flexShrink: 1,
     },
     chipWide: { maxWidth: '100%' },
-    sectionRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 30 },
     chipText: { fontSize: 15, fontWeight: '500', flexShrink: 1 },
     dot: { width: 10, height: 10, borderRadius: 5 },
     statusPill: {
@@ -550,8 +572,10 @@ const styles = StyleSheet.create({
         borderWidth: 1,
     },
     statusText: { fontSize: 15, fontWeight: '600' },
-    metaRows: { paddingHorizontal: 16, gap: 8, paddingBottom: 6 },
-    metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' },
+    metaRows: { paddingHorizontal: 8, gap: 8, paddingBottom: 6 },
+    railRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 38 },
+    railIcon: { width: 36, height: 38, alignItems: 'center', justifyContent: 'center' },
+    railContent: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, minWidth: 0 },
     scheduleRow: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 36 },
     schedulePlaceholder: { fontSize: 14 },
     scheduleItem: { alignItems: 'flex-start' },
