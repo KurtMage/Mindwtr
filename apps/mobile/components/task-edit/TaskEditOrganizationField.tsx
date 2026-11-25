@@ -67,6 +67,7 @@ export function TaskEditOrganizationField({
     draft,
     energyLevelOptions,
     fieldId,
+    hideFieldHeading = false,
     handleInputFocus,
     destinationFields,
     prioritiesEnabled,
@@ -270,12 +271,14 @@ export function TaskEditOrganizationField({
             if (!prioritiesEnabled) return null;
             return (
                 <View style={styles.formGroup}>
+                    {hideFieldHeading ? null : (
                     <FieldHeading
                         icon={Flag}
                         label={t('taskEdit.priorityLabel')}
                         iconColor={tc.secondaryText}
                         labelStyle={[styles.label, { color: tc.secondaryText }]}
                     />
+                    )}
                     <View style={styles.statusContainer}>
                         <TouchableOpacity
                             style={[...getStatusChipStyle(!draft.priority), {
@@ -313,12 +316,14 @@ export function TaskEditOrganizationField({
         case 'energyLevel':
             return (
                 <View style={styles.formGroup}>
+                    {hideFieldHeading ? null : (
                     <FieldHeading
                         icon={BatteryCharging}
                         label={t('taskEdit.energyLevel')}
                         iconColor={tc.secondaryText}
                         labelStyle={[styles.label, { color: tc.secondaryText }]}
                     />
+                    )}
                     <View style={styles.statusContainer}>
                         <TouchableOpacity
                             style={[...getStatusChipStyle(!draft.energyLevel), {
@@ -424,12 +429,14 @@ export function TaskEditOrganizationField({
             const customTimeEstimateLabel = timeEstimateModel.customLabel;
             return (
                 <View style={styles.formGroup}>
+                    {hideFieldHeading ? null : (
                     <FieldHeading
                         icon={Hourglass}
                         label={t('taskEdit.timeEstimateLabel')}
                         iconColor={tc.secondaryText}
                         labelStyle={[styles.label, { color: tc.secondaryText }]}
                     />
+                    )}
                     <View style={styles.statusContainer}>
                         {timeEstimateOptions.map((option) => (
                             <TouchableOpacity

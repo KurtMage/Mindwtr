@@ -485,7 +485,7 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
                     style={[styles.statusPill, { backgroundColor: currentStatusColors.bg, borderColor: currentStatusColors.border }]}
                 >
                     <Text style={[styles.statusText, { color: currentStatusColors.text }]} numberOfLines={1}>
-                        {waitingFor ? `${t(`status.${status}`)} · ${waitingFor}` : t(`status.${status}`)}
+                        {waitingFor ? `${t(`status.${status}`)} Â· ${waitingFor}` : t(`status.${status}`)}
                     </Text>
                 </Pressable>
                 <Pressable
@@ -649,7 +649,7 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
                 />
             </Sheet>
             <Sheet visible={sheet === 'priority'} title={t('taskEdit.priorityLabel')} onClose={closeSheet} tc={tc} doneLabel={doneLabel}>
-                {renderField('priority')}
+                {renderField('priority', { hideFieldHeading: true })}
             </Sheet>
             <Sheet visible={sheet === 'time'} title={tFallback(t, 'taskEdit.timeEstimateLabel', 'Time estimate')} onClose={closeSheet} tc={tc} doneLabel={doneLabel}>
                 {renderField('timeEstimate', { hideFieldHeading: true })}
