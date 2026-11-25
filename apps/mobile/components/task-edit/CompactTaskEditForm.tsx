@@ -17,8 +17,10 @@ import {
     ArrowLeft,
     CalendarDays,
     ChevronDown,
+    CornerDownRight,
     Copy,
     Flag,
+    ListChecks,
     Plus,
     MoreHorizontal,
     MoreVertical,
@@ -80,6 +82,7 @@ type CompactTaskEditFormProps = {
     pendingDueDate: Date | null;
     getSafePickerDateValue: (dateStr?: string) => Date;
     onDateChange: (event: DateTimePickerEvent, selectedDate?: Date) => void;
+    checklistCount: number;
     titleFocused: boolean;
     onTitleFocusChange: (focused: boolean) => void;
     descriptionFormat: {
@@ -158,6 +161,10 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
     } = props;
     const [sheet, setSheetState] = useState<SheetId | null>(null);
     const [formatOpen, setFormatOpen] = useState(false);
+    const [checklistVisible, setChecklistVisible] = useState(props.checklistCount > 0);
+    useEffect(() => {
+        if (props.checklistCount > 0) setChecklistVisible(true);
+    }, [props.checklistCount]);
     const [keyboardVisible, setKeyboardVisible] = useState(false);
     const { titleFocused, onTitleFocusChange, descriptionFormat } = props;
     const setSheet = (next: SheetId | null) => {
@@ -211,7 +218,7 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
         key: string,
         label: string,
         onPress: () => void,
-        options: { color?: string; icon?: ReactNode; trailing?: ReactNode; muted?: boolean } = {},
+        options: { color?: string; icon?: ReactNode; trailing?: ReactNode; muted?: boolean; wide?: boolean } = {},
     ) => (
         <Pressable
             key={key}
@@ -219,7 +226,7 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
             hitSlop={6}
             accessibilityRole="button"
             accessibilityLabel={label}
-            style={[styles.chip, { backgroundColor: tc.inputBg, borderColor: tc.border }]}
+            style={[styles.chip, options.wide && styles.chipWide, { backgroundColor: tc.inputBg, borderColor: tc.border }]}
         >
             {options.icon}
             {options.color ? <View style={[styles.dot, { backgroundColor: options.color }]} /> : null}
@@ -266,6 +273,19 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
         <>
             {has('tags') ? toolbarButton('tags', t('taskEdit.tagsLabel'), <Tag size={22} color={tags.length ? tc.tint : tc.secondaryText} />) : null}
             {has('priority') ? toolbarButton('priority', t('taskEdit.priorityLabel'), <Flag size={22} color={priority ? priorityColors[priority] : tc.secondaryText} />) : null}
+            {has('checklist') ? (
+                <Pressable
+                    key="checklist"
+                    onPress={() => setChecklistVisible((visible) => !visible)}
+                    hitSlop={8}
+                    style={styles.toolbarButton}
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: checklistVisible }}
+                    accessibilityLabel={t('taskEdit.checklist')}
+                >
+                    <ListChecks size={22} color={checklistVisible ? tc.tint : tc.secondaryText} />
+                </Pressable>
+            ) : null}
             {moreFields.length > 0 ? toolbarButton('more', tFallback(t, 'common.more', 'More'), <MoreHorizontal size={22} color={tc.secondaryText} />) : null}
         </>
     );
@@ -286,16 +306,9 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
                     {chip('destination', destinationLabel, onOpenDestinationPicker, {
                         color: destinationColor,
                         muted: !project && !area,
+                        wide: true,
                         trailing: <ChevronDown size={16} color={tc.secondaryText} />,
                     })}
-                    {project && has('section')
-                        ? chip(
-                            'section',
-                            section?.title ?? tFallback(t, 'taskEdit.compact.noSection', 'No section'),
-                            onOpenSectionPicker,
-                            { muted: !section, trailing: <ChevronDown size={14} color={tc.secondaryText} /> },
-                        )
-                        : null}
                 </View>
                 <Pressable
                     onPress={() => setSheet('status')}
@@ -318,6 +331,17 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
             </View>
 
             <View style={styles.metaRows}>
+                {project && has('section') ? (
+                    <View style={styles.sectionRow}>
+                        <CornerDownRight size={16} color={tc.secondaryText} />
+                        {chip(
+                            'section',
+                            section?.title ?? tFallback(t, 'taskEdit.compact.noSection', 'No section'),
+                            onOpenSectionPicker,
+                            { muted: !section, wide: true, trailing: <ChevronDown size={16} color={tc.secondaryText} /> },
+                        )}
+                    </View>
+                ) : null}
                 {has('contexts') ? (
                     <View style={styles.metaRow}>
                         {contexts.map((context) => chip(context, context, () => setSheet('contexts')))}
@@ -364,7 +388,7 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
                     accessibilityLabel={t('taskEdit.titleLabel')}
                 />
                 {has('description') ? renderField('description') : null}
-                {has('checklist') ? renderField('checklist') : null}
+                {has('checklist') && checklistVisible ? renderField('checklist') : null}
                 {tags.length > 0 || priority ? (
                     <View style={styles.tagRow}>
                         {priority ? chip('priority', t(`priority.${priority}`), () => setSheet('priority'), {
@@ -500,6 +524,8 @@ const styles = StyleSheet.create({
         minHeight: 38,
         flexShrink: 1,
     },
+    chipWide: { maxWidth: '100%' },
+    sectionRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 30 },
     chipText: { fontSize: 15, fontWeight: '500', flexShrink: 1 },
     dot: { width: 10, height: 10, borderRadius: 5 },
     statusPill: {

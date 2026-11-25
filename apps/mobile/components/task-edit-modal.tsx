@@ -972,6 +972,7 @@ function TaskEditModalInner({
     const formPendingCopilotParts = aiEnabled ? pendingCopilotParts : EMPTY_COPILOT_PARTS;
     const formCopilotTags = aiEnabled ? copilotTags : EMPTY_COPILOT_TAGS;
     const fieldRendererProps = useMemo(() => ({
+        hideDescriptionHeader: COMPACT_TASK_EDITOR,
         addFileAttachment,
         addImageAttachment,
         applyAssignedToSuggestion,
@@ -1319,6 +1320,7 @@ function TaskEditModalInner({
                             pendingDueDate={pendingDueDate}
                             getSafePickerDateValue={getSafePickerDateValue}
                             onDateChange={onDateChange}
+                            checklistCount={taskEditDraft?.checklist?.length ?? 0}
                             titleFocused={isTitleInputFocused}
                             onTitleFocusChange={handleTitleInputFocusChange}
                             descriptionFormat={{

@@ -89,6 +89,7 @@ export function TaskEditContentField({
     setIsDescriptionInputFocused,
     setShowDescriptionPreview,
     showDescriptionPreview,
+    hideDescriptionHeader = false,
     styles,
     t,
     task,
@@ -451,6 +452,7 @@ export function TaskEditContentField({
         case 'description':
             return (
                 <View style={styles.formGroup}>
+                    {hideDescriptionHeader ? null : (
                     <View
                         style={styles.inlineHeader}
                     >
@@ -495,6 +497,7 @@ export function TaskEditContentField({
                             </TouchableOpacity>
                         </View>
                     </View>
+                    )}
                     {showDescriptionPreview ? (
                         <View style={[styles.markdownPreview, { backgroundColor: tc.filterBg, borderColor: tc.border }]}>
                             <MarkdownText markdown={descriptionDraft || ''} tc={tc} direction={resolvedDirection} />

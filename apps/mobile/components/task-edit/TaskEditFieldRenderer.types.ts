@@ -114,6 +114,7 @@ export type TaskEditFieldRendererProps = {
     setShowSectionPicker: React.Dispatch<React.SetStateAction<boolean>>;
     showDatePicker: ShowDatePickerMode;
     showDescriptionPreview: boolean;
+    hideDescriptionHeader?: boolean;
     styles: Record<string, any>;
     tagInputDraft: string;
     tagTokenSuggestions: string[];
