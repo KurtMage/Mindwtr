@@ -194,6 +194,8 @@ function Sheet({
     );
 }
 
+const PRIORITY_RANK = { urgent: 'P1', high: 'P2', medium: 'P3', low: 'P4' } as const;
+
 const ENERGY_ICONS = { low: BatteryLow, medium: BatteryMedium, high: BatteryFull } as const;
 
 function TokenSearch({
@@ -404,7 +406,7 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
         </View>
     );
 
-    const toolbarButton = (key: SheetId, label: string, icon: ReactNode, value?: string) => (
+    const toolbarButton = (key: SheetId, label: string, icon: ReactNode, value?: string, valueColor?: string) => (
         <Pressable
             key={key}
             onPress={() => setSheet(key)}
@@ -414,7 +416,7 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
             accessibilityLabel={value ? `${label}: ${value}` : label}
         >
             {icon}
-            {value ? <Text style={[styles.toolbarValue, { color: tc.tint }]} numberOfLines={1}>{value}</Text> : null}
+            {value ? <Text style={[styles.toolbarValue, { color: valueColor ?? tc.tint }]} numberOfLines={1}>{value}</Text> : null}
         </Pressable>
     );
 
@@ -438,7 +440,7 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
         <>
             {has('timeEstimate') ? toolbarButton('time', tFallback(t, 'taskEdit.timeEstimateLabel', 'Time estimate'), <Hourglass size={22} color={timeEstimate ? tc.tint : tc.secondaryText} />, timeEstimate ? props.formatTimeEstimateLabel(timeEstimate) : undefined) : null}
             {has('energyLevel') ? toolbarButton('energy', tFallback(t, 'taskEdit.energyLevel', 'Energy level'), <EnergyIcon size={22} color={energyLevel ? tc.tint : tc.secondaryText} />) : null}
-            {has('priority') ? toolbarButton('priority', t('taskEdit.priorityLabel'), <Flag size={22} color={priority ? priorityColors[priority] : tc.secondaryText} />) : null}
+            {has('priority') ? toolbarButton('priority', priority ? `${t('taskEdit.priorityLabel')}: ${t(`priority.${priority}`)}` : t('taskEdit.priorityLabel'), <Flag size={22} color={priority ? priorityColors[priority] : tc.secondaryText} fill={priority ? priorityColors[priority] : 'transparent'} />, priority ? PRIORITY_RANK[priority] : undefined, priority ? priorityColors[priority] : undefined) : null}
             {has('tags') ? toolbarButton('tags', t('taskEdit.tagsLabel'), <Tag size={22} color={tags.length ? tc.tint : tc.secondaryText} />) : null}
             {has('checklist') ? (
                 <Pressable
@@ -556,11 +558,8 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
                 />
                 {has('description') ? renderField('description') : null}
                 {has('checklist') && checklistVisible ? renderField('checklist') : null}
-                {tags.length > 0 || priority ? (
+                {tags.length > 0 ? (
                     <View style={styles.tagRow}>
-                        {priority ? chip('priority', t(`priority.${priority}`), () => setSheet('priority'), {
-                            icon: <Flag size={13} color={priorityColors[priority]} />,
-                        }) : null}
                         {tags.map((tag) => chip(tag, tag.replace(/^#/, ''), () => props.onRemoveTag(tag), {
                             icon: <Tag size={12} color={tc.secondaryText} />,
                             trailing: <X size={14} color={tc.secondaryText} />,
