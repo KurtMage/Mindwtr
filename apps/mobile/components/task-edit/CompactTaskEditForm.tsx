@@ -34,6 +34,7 @@ import {
 } from 'lucide-react-native';
 import {
     createDateFormatter,
+    formatI18nTemplate,
     getDateFormattingConfig,
     hasTimeComponent,
     parseRRuleString,
@@ -90,6 +91,8 @@ type CompactTaskEditFormProps = {
     getSafePickerDateValue: (dateStr?: string) => Date;
     onDateChange: (event: DateTimePickerEvent, selectedDate?: Date) => void;
     checklistCount: number;
+    onRemoveContext: (token: string) => void;
+    onRemoveTag: (token: string) => void;
     titleFocused: boolean;
     onTitleFocusChange: (focused: boolean) => void;
     descriptionFormat: {
@@ -262,25 +265,25 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
         key: string,
         label: string,
         onPress: () => void,
-        options: { color?: string; icon?: ReactNode; trailing?: ReactNode; muted?: boolean; wide?: boolean; prefix?: string; accent?: boolean } = {},
+        options: { color?: string; icon?: ReactNode; trailing?: ReactNode; muted?: boolean; wide?: boolean; round?: boolean; prefix?: string; accent?: boolean; accessibilityLabel?: string } = {},
     ) => (
         <Pressable
             key={key}
             onPress={onPress}
             hitSlop={6}
             accessibilityRole="button"
-            accessibilityLabel={label}
-            style={[styles.chip, options.wide && styles.chipWide, { backgroundColor: tc.inputBg, borderColor: tc.border }]}
+            accessibilityLabel={options.accessibilityLabel ?? label}
+            style={[styles.chip, options.wide && styles.chipWide, options.round && styles.chipRound, { backgroundColor: tc.inputBg, borderColor: tc.border }]}
         >
             {options.icon}
             {options.color ? <View style={[styles.dot, { backgroundColor: options.color }]} /> : null}
             {options.prefix ? <Text style={[styles.chipPrefix, { color: tc.secondaryText }]}>{options.prefix}</Text> : null}
-            <Text
+            {options.round ? null : <Text
                 numberOfLines={1}
                 style={[styles.chipText, { color: options.muted ? tc.secondaryText : options.accent ? tc.tint : tc.text }]}
             >
                 {label}
-            </Text>
+            </Text>}
             {options.trailing}
         </Pressable>
     );
@@ -406,11 +409,14 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
                     'contexts',
                     <AtSign size={18} color={contexts.length > 0 ? tc.tint : tc.secondaryText} />,
                     <>
-                        {contexts.map((context) => chip(context, context, () => setSheet('contexts')))}
+                        {contexts.map((context) => chip(context, context, () => props.onRemoveContext(context), {
+                            trailing: <X size={14} color={tc.secondaryText} />,
+                            accessibilityLabel: formatI18nTemplate(tFallback(t, 'taskEdit.compact.removeToken', 'Remove {token}'), { token: context }),
+                        }))}
                         {contexts.length > 0
-                            ? chip('add-context', '', () => setSheet('contexts'), {
-                                icon: <Plus size={16} color={tc.secondaryText} />,
-                                muted: true,
+                            ? chip('add-context', tFallback(t, 'taskEdit.compact.addContext', '@context'), () => setSheet('contexts'), {
+                                icon: <Plus size={18} color={tc.secondaryText} />,
+                                round: true,
                             })
                             : chip('add-context', tFallback(t, 'taskEdit.compact.addContext', '@context'), () => setSheet('contexts'), { muted: true })}
                     </>,
@@ -449,8 +455,10 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
                         {priority ? chip('priority', t(`priority.${priority}`), () => setSheet('priority'), {
                             icon: <Flag size={13} color={priorityColors[priority]} />,
                         }) : null}
-                        {tags.map((tag) => chip(tag, tag.replace(/^#/, ''), () => setSheet('tags'), {
+                        {tags.map((tag) => chip(tag, tag.replace(/^#/, ''), () => props.onRemoveTag(tag), {
                             icon: <Tag size={12} color={tc.secondaryText} />,
+                            trailing: <X size={14} color={tc.secondaryText} />,
+                            accessibilityLabel: formatI18nTemplate(tFallback(t, 'taskEdit.compact.removeToken', 'Remove {token}'), { token: tag }),
                         }))}
                     </View>
                 ) : null}
@@ -562,7 +570,7 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         paddingHorizontal: 8,
         paddingTop: 6,
-        paddingBottom: 4,
+        paddingBottom: 8,
         gap: 6,
     },
     iconButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
@@ -580,6 +588,7 @@ const styles = StyleSheet.create({
         flexShrink: 1,
     },
     chipWide: { maxWidth: '100%' },
+    chipRound: { width: 38, height: 38, paddingHorizontal: 0, paddingVertical: 0, justifyContent: 'center' },
     chipPrefix: { fontSize: 13, fontWeight: '500' },
     chipText: { fontSize: 15, fontWeight: '500', flexShrink: 1 },
     dot: { width: 10, height: 10, borderRadius: 5 },

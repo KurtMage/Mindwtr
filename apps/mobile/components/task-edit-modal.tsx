@@ -1320,6 +1320,8 @@ function TaskEditModalInner({
                             pendingDueDate={pendingDueDate}
                             getSafePickerDateValue={getSafePickerDateValue}
                             onDateChange={onDateChange}
+                            onRemoveContext={toggleQuickContextToken}
+                            onRemoveTag={toggleQuickTagToken}
                             checklistCount={taskEditDraft?.checklist?.length ?? 0}
                             titleFocused={isTitleInputFocused}
                             onTitleFocusChange={handleTitleInputFocusChange}
