@@ -33,7 +33,12 @@ import {
     X,
 } from 'lucide-react-native';
 import {
+    createDateFormatter,
+    getDateFormattingConfig,
+    hasTimeComponent,
     parseRRuleString,
+    safeParseDate,
+    safeParseDueDate,
     type MarkdownSelection,
     type MarkdownToolbarActionId,
     type MarkdownToolbarResult,
@@ -97,6 +102,25 @@ type CompactTaskEditFormProps = {
         onApplyAction: (actionId: MarkdownToolbarActionId, selection: MarkdownSelection) => MarkdownToolbarResult | void;
         onInteractionStart: () => void;
     };
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const formatCompactDate = (value: string, due: boolean, t: (key: string) => string) => {
+    const date = due ? safeParseDueDate(value) : safeParseDate(value);
+    if (!date) return null;
+    const format = createDateFormatter(getDateFormattingConfig());
+    const now = new Date();
+    const startOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const days = Math.round((startOf(date) - startOf(now)) / DAY_MS);
+    let day: string;
+    if (days === 0) day = tFallback(t, 'quickDate.today', 'Today');
+    else if (days === 1) day = tFallback(t, 'quickDate.tomorrow', 'Tomorrow');
+    else if (days === -1) day = tFallback(t, 'quickDate.yesterday', 'Yesterday');
+    else if (days > 1 && days < 7) day = format(date, 'EEE');
+    else if (date.getFullYear() === now.getFullYear()) day = format(date, 'MMM d');
+    else day = format(date, 'MMM d, yyyy');
+    return hasTimeComponent(value) ? `${day} ${format(date, 'p')}` : day;
 };
 
 const splitTokens = (value: string | undefined) => (value ?? '').split(/[\s,]+/).map((token) => token.trim()).filter(Boolean);
@@ -221,9 +245,13 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
 
     const scheduleParts = useMemo(() => {
         const parts: { key: string; label: string; value: string }[] = [];
-        if (draft?.startTime) parts.push({ key: 'start', label: t('taskEdit.startDateLabel'), value: formatDate(draft.startTime) });
-        if (draft?.dueDate) parts.push({ key: 'due', label: t('taskEdit.dueDateLabel'), value: formatDate(draft.dueDate) });
-        if (draft?.reviewAt) parts.push({ key: 'review', label: t('taskEdit.reviewDateLabel'), value: formatDate(draft.reviewAt) });
+        const add = (key: string, label: string, value: string | undefined, due = false) => {
+            if (!value) return;
+            parts.push({ key, label, value: formatCompactDate(value, due, t) ?? formatDate(value) });
+        };
+        add('start', tFallback(t, 'common.start', 'Start'), draft?.startTime);
+        add('due', tFallback(t, 'taskEdit.compact.due', 'Due'), draft?.dueDate, true);
+        add('review', tFallback(t, 'taskEdit.compact.review', 'Review'), draft?.reviewAt);
         return parts;
     }, [draft?.dueDate, draft?.reviewAt, draft?.startTime, formatDate, t]);
     const hasRecurrence = Boolean(draft?.recurrence || draft?.recurrenceRRule);
@@ -234,7 +262,7 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
         key: string,
         label: string,
         onPress: () => void,
-        options: { color?: string; icon?: ReactNode; trailing?: ReactNode; muted?: boolean; wide?: boolean } = {},
+        options: { color?: string; icon?: ReactNode; trailing?: ReactNode; muted?: boolean; wide?: boolean; prefix?: string; accent?: boolean } = {},
     ) => (
         <Pressable
             key={key}
@@ -246,9 +274,10 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
         >
             {options.icon}
             {options.color ? <View style={[styles.dot, { backgroundColor: options.color }]} /> : null}
+            {options.prefix ? <Text style={[styles.chipPrefix, { color: tc.secondaryText }]}>{options.prefix}</Text> : null}
             <Text
                 numberOfLines={1}
-                style={[styles.chipText, { color: options.muted ? tc.secondaryText : tc.text }]}
+                style={[styles.chipText, { color: options.muted ? tc.secondaryText : options.accent ? tc.tint : tc.text }]}
             >
                 {label}
             </Text>
@@ -390,24 +419,12 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
                 {railRow(
                     'schedule',
                     <CalendarDays size={18} color={scheduleParts.length > 0 ? tc.tint : tc.secondaryText} />,
-                    <Pressable
-                        onPress={() => setSheet('schedule')}
-                        style={styles.scheduleRow}
-                        accessibilityRole="button"
-                        accessibilityLabel={tFallback(t, 'taskEdit.schedulingLabel', 'Scheduling')}
-                    >
-                        {scheduleParts.length === 0 ? (
-                            <Text style={[styles.schedulePlaceholder, { color: tc.secondaryText }]}>
-                                {tFallback(t, 'taskEdit.schedulingLabel', 'Scheduling')}
-                            </Text>
-                        ) : scheduleParts.map((part) => (
-                            <View key={part.key} style={styles.scheduleItem}>
-                                <Text style={[styles.scheduleLabel, { color: tc.secondaryText }]}>{part.label}</Text>
-                                <Text style={[styles.scheduleValue, { color: tc.tint }]} numberOfLines={1}>{part.value}</Text>
-                            </View>
-                        ))}
-                        {hasRecurrence ? <Repeat size={14} color={tc.tint} /> : null}
-                    </Pressable>,
+                    <>
+                        {scheduleParts.length === 0
+                            ? chip('schedule-empty', tFallback(t, 'taskEdit.schedulingLabel', 'Scheduling'), () => setSheet('schedule'), { muted: true })
+                            : scheduleParts.map((part) => chip(`schedule-${part.key}`, part.value, () => setSheet('schedule'), { prefix: part.label, accent: true }))}
+                        {hasRecurrence ? chip('schedule-repeat', '', () => setSheet('schedule'), { icon: <Repeat size={15} color={tc.tint} /> }) : null}
+                    </>,
                     () => setSheet('schedule'),
                 )}
             </View>
@@ -563,6 +580,7 @@ const styles = StyleSheet.create({
         flexShrink: 1,
     },
     chipWide: { maxWidth: '100%' },
+    chipPrefix: { fontSize: 13, fontWeight: '500' },
     chipText: { fontSize: 15, fontWeight: '500', flexShrink: 1 },
     dot: { width: 10, height: 10, borderRadius: 5 },
     statusPill: {
@@ -573,14 +591,9 @@ const styles = StyleSheet.create({
     },
     statusText: { fontSize: 15, fontWeight: '600' },
     metaRows: { paddingHorizontal: 8, gap: 8, paddingBottom: 6 },
-    railRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 38 },
+    railRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, minHeight: 38 },
     railIcon: { width: 36, height: 38, alignItems: 'center', justifyContent: 'center' },
     railContent: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, minWidth: 0 },
-    scheduleRow: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 36 },
-    schedulePlaceholder: { fontSize: 14 },
-    scheduleItem: { alignItems: 'flex-start' },
-    scheduleLabel: { fontSize: 10, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.4 },
-    scheduleValue: { fontSize: 14, fontWeight: '500' },
     body: { flex: 1 },
     bodyContent: { paddingHorizontal: 16, paddingBottom: 40, gap: 4 },
     titleInput: { fontSize: 22, fontWeight: '700', paddingVertical: 6, paddingHorizontal: 0 },
