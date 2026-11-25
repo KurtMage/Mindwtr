@@ -58,6 +58,7 @@ import { TaskEditHeader } from './task-edit/TaskEditHeader';
 import { TaskEditModalErrorBoundary } from './task-edit/TaskEditModalErrorBoundary';
 import { TaskEditOverlayStack } from './task-edit/TaskEditOverlayStack';
 import { TaskEditTabs } from './task-edit/TaskEditTabs';
+import { CompactTaskEditForm } from './task-edit/CompactTaskEditForm';
 import { CompletedAtPicker } from './completed-at-picker';
 import {
     MAX_VISIBLE_SUGGESTIONS,
@@ -87,6 +88,8 @@ import { SandboxWorkspaceCue } from './sandbox-workspace-cue';
 import { resolveTaskOpenTab, useTaskOpenMode } from '@/lib/view-state/task-open-mode';
 import { subscribeWidgetLaunch } from '@/hooks/use-widget-launch';
 
+
+const COMPACT_TASK_EDITOR = true;
 
 const EMPTY_COPILOT_TAGS: string[] = [];
 const EMPTY_COPILOT_PARTS: CopilotPart[] = [];
@@ -1220,7 +1223,7 @@ function TaskEditModalInner({
                         task={{ ...task, ...mergedTask } as Task} onConfirm={confirmProjectConversion}
                         onClose={() => setProjectConversionOpen(false)} />}
                     <SandboxWorkspaceCue />
-                    <TaskEditHeader
+                    {!(COMPACT_TASK_EDITOR && !readOnly) && <TaskEditHeader
                         taskId={referenceTaskId}
                         onDone={readOnly ? onClose : handleDone}
                         onClose={readOnly ? onClose : handleAttemptClose}
@@ -1244,7 +1247,7 @@ function TaskEditModalInner({
                         readOnly={readOnly}
                         submissionPending={submissionPending}
                         completionRetryPending={completionRetryPending}
-                    />
+                    />}
 
                     {readOnly ? (
                         <View style={styles.tabContent}>
@@ -1287,6 +1290,37 @@ function TaskEditModalInner({
                                 readOnly
                             />
                         </View>
+                    ) : (
+                    <>
+                    {COMPACT_TASK_EDITOR ? (
+                    <View style={styles.tabContent} pointerEvents={submissionPending || completionRetryPending ? 'none' : 'auto'}>
+                        <CompactTaskEditForm
+                            t={t}
+                            tc={tc}
+                            draft={taskEditDraft?.draft ?? null}
+                            availableFields={[...basicFields, ...schedulingFields, ...organizationFields, ...detailsFields]}
+                            projects={projects}
+                            areas={areas}
+                            sections={projectSections}
+                            renderField={renderField}
+                            titleDraft={titleDraft}
+                            titleInputRef={titleInputRef}
+                            onTitleDraftChange={handleTitleDraftChange}
+                            onStatusChange={requestStatusChange}
+                            onOpenDestinationPicker={() => setShowProjectPicker(true)}
+                            onOpenSectionPicker={() => setShowSectionPicker(true)}
+                            onDone={handleDone}
+                            onShare={handleShare}
+                            onDuplicate={handleDuplicateTask}
+                            onDelete={handleDeleteTask}
+                            formatDate={formatDate}
+                            showDatePicker={showDatePicker}
+                            pendingStartDate={pendingStartDate}
+                            pendingDueDate={pendingDueDate}
+                            getSafePickerDateValue={getSafePickerDateValue}
+                            onDateChange={onDateChange}
+                        />
+                    </View>
                     ) : (
                     <>
                     <TaskEditTabs
@@ -1413,6 +1447,8 @@ function TaskEditModalInner({
                             </View>
                         </Animated.ScrollView>
                     </View>
+                    </>
+                    )}
 
                     <TaskEditOverlayStack
                         aiModal={aiModal}
@@ -1573,7 +1609,7 @@ const TaskEditModalWithBoundary = (props: TaskEditModalProps) => {
     });
     return (
         <TaskEditModalErrorBoundary onClose={props.onClose} taskId={props.task?.id} t={t} tc={tc}>
-            <TaskEditModalInner {...props} defaultTab={resolvedDefaultTab} />
+            <TaskEditModalInner {...props} defaultTab={COMPACT_TASK_EDITOR && !props.readOnly ? 'task' : resolvedDefaultTab} />
         </TaskEditModalErrorBoundary>
     );
 };

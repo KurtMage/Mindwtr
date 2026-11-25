@@ -1,0 +1,496 @@
+import React, { type ReactNode, useMemo, useState } from 'react';
+import {
+    KeyboardAvoidingView,
+    Modal,
+    Platform,
+    Pressable,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    View,
+} from 'react-native';
+import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
+import {
+    ArrowLeft,
+    AtSign,
+    CalendarDays,
+    ChevronDown,
+    Copy,
+    Flag,
+    MoreHorizontal,
+    MoreVertical,
+    Repeat,
+    Share2,
+    Tag,
+    Trash2,
+    X,
+} from 'lucide-react-native';
+import {
+    parseRRuleString,
+    tFallback,
+    type Area,
+    type Project,
+    type Section,
+    type TaskEditorFieldId,
+    type TaskStatus,
+} from '@mindwtr/core';
+import type { TaskDraft } from '@mindwtr/core/task-draft';
+import type { ThemeColors } from '@/hooks/use-theme-colors';
+import { useStatusColors } from '@/hooks/use-status-colors';
+import { usePriorityColors } from '@/hooks/use-priority-colors';
+
+const STATUS_OPTIONS: TaskStatus[] = ['inbox', 'next', 'waiting', 'someday', 'reference', 'done'];
+const SCHEDULE_FIELDS: TaskEditorFieldId[] = ['startTime', 'dueDate', 'reviewAt', 'recurrence'];
+const HANDLED_FIELDS = new Set<TaskEditorFieldId>([
+    'status', 'project', 'section', 'area', 'contexts', 'tags', 'priority', 'description', 'checklist',
+    ...SCHEDULE_FIELDS,
+]);
+
+type SheetId = 'status' | 'contexts' | 'schedule' | 'tags' | 'priority' | 'more' | 'menu';
+
+type CompactTaskEditFormProps = {
+    t: (key: string) => string;
+    tc: ThemeColors;
+    draft: TaskDraft | null;
+    availableFields: TaskEditorFieldId[];
+    projects: Project[];
+    areas: Area[];
+    sections: Section[];
+    renderField: (fieldId: TaskEditorFieldId) => ReactNode;
+    titleDraft: string;
+    titleInputRef: React.RefObject<TextInput | null>;
+    onTitleDraftChange: (text: string) => void;
+    onStatusChange: (status: TaskStatus) => void;
+    onOpenDestinationPicker: () => void;
+    onOpenSectionPicker: () => void;
+    onDone: () => void;
+    onShare: () => void;
+    onDuplicate: () => void;
+    onDelete: () => void;
+    formatDate: (dateStr?: string) => string;
+    showDatePicker: string | null;
+    pendingStartDate: Date | null;
+    pendingDueDate: Date | null;
+    getSafePickerDateValue: (dateStr?: string) => Date;
+    onDateChange: (event: DateTimePickerEvent, selectedDate?: Date) => void;
+};
+
+const splitTokens = (value: string | undefined) => (value ?? '').split(/[\s,]+/).map((token) => token.trim()).filter(Boolean);
+
+function Sheet({
+    visible,
+    title,
+    onClose,
+    tc,
+    doneLabel,
+    children,
+}: {
+    visible: boolean;
+    title: string;
+    onClose: () => void;
+    tc: ThemeColors;
+    doneLabel: string;
+    children: ReactNode;
+}) {
+    return (
+        <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+            <KeyboardAvoidingView
+                style={sheetStyles.root}
+                behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            >
+                <Pressable style={sheetStyles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel={doneLabel} />
+                <View style={[sheetStyles.panel, { backgroundColor: tc.cardBg, borderColor: tc.border }]}>
+                    <View style={[sheetStyles.grabber, { backgroundColor: tc.border }]} />
+                    <View style={sheetStyles.header}>
+                        <Text style={[sheetStyles.title, { color: tc.text }]} accessibilityRole="header">{title}</Text>
+                        <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel={doneLabel}>
+                            <Text style={[sheetStyles.done, { color: tc.tint }]}>{doneLabel}</Text>
+                        </Pressable>
+                    </View>
+                    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={sheetStyles.content}>
+                        {children}
+                    </ScrollView>
+                </View>
+            </KeyboardAvoidingView>
+        </Modal>
+    );
+}
+
+export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
+    const {
+        t,
+        tc,
+        draft,
+        availableFields,
+        projects,
+        areas,
+        sections,
+        renderField,
+        titleDraft,
+        titleInputRef,
+        onTitleDraftChange,
+        onStatusChange,
+        onOpenDestinationPicker,
+        onOpenSectionPicker,
+        onDone,
+        formatDate,
+        showDatePicker,
+    } = props;
+    const [sheet, setSheet] = useState<SheetId | null>(null);
+    const statusColors = useStatusColors();
+    const priorityColors = usePriorityColors();
+    const closeSheet = () => setSheet(null);
+    const doneLabel = tFallback(t, 'common.done', 'Done');
+    const has = (fieldId: TaskEditorFieldId) => availableFields.includes(fieldId);
+
+    const project = draft?.projectId ? projects.find((item) => item.id === draft.projectId) : undefined;
+    const areaId = draft?.areaId || project?.areaId;
+    const area = areaId ? areas.find((item) => item.id === areaId) : undefined;
+    const section = draft?.sectionId ? sections.find((item) => item.id === draft.sectionId) : undefined;
+    const status = draft?.status ?? 'inbox';
+    const currentStatusColors = statusColors[status];
+    const contexts = splitTokens(draft?.contexts);
+    const tags = splitTokens(draft?.tags);
+    const priority = draft?.priority || '';
+
+    const destinationLabel = project?.title
+        ?? area?.name
+        ?? tFallback(t, 'taskEdit.compact.noArea', 'No area');
+    const destinationColor = project?.color ?? area?.color ?? tc.secondaryText;
+
+    const scheduleParts = useMemo(() => {
+        const parts: { key: string; label: string; value: string }[] = [];
+        if (draft?.startTime) parts.push({ key: 'start', label: t('taskEdit.startDateLabel'), value: formatDate(draft.startTime) });
+        if (draft?.dueDate) parts.push({ key: 'due', label: t('taskEdit.dueDateLabel'), value: formatDate(draft.dueDate) });
+        if (draft?.reviewAt) parts.push({ key: 'review', label: t('taskEdit.reviewDateLabel'), value: formatDate(draft.reviewAt) });
+        return parts;
+    }, [draft?.dueDate, draft?.reviewAt, draft?.startTime, formatDate, t]);
+    const hasRecurrence = Boolean(draft?.recurrence || draft?.recurrenceRRule);
+
+    const moreFields = availableFields.filter((fieldId) => !HANDLED_FIELDS.has(fieldId));
+
+    const chip = (
+        key: string,
+        label: string,
+        onPress: () => void,
+        options: { color?: string; icon?: ReactNode; trailing?: ReactNode; muted?: boolean } = {},
+    ) => (
+        <Pressable
+            key={key}
+            onPress={onPress}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            style={[styles.chip, { backgroundColor: tc.inputBg, borderColor: tc.border }]}
+        >
+            {options.icon}
+            {options.color ? <View style={[styles.dot, { backgroundColor: options.color }]} /> : null}
+            <Text
+                numberOfLines={1}
+                style={[styles.chipText, { color: options.muted ? tc.secondaryText : tc.text }]}
+            >
+                {label}
+            </Text>
+            {options.trailing}
+        </Pressable>
+    );
+
+    const toolbarButton = (key: SheetId, label: string, icon: ReactNode) => (
+        <Pressable
+            key={key}
+            onPress={() => setSheet(key)}
+            hitSlop={8}
+            style={styles.toolbarButton}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+        >
+            {icon}
+        </Pressable>
+    );
+
+    const menuRow = (key: string, label: string, icon: ReactNode, onPress: () => void, color = tc.text) => (
+        <Pressable
+            key={key}
+            onPress={() => {
+                closeSheet();
+                onPress();
+            }}
+            style={[styles.menuRow, { borderColor: tc.border }]}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+        >
+            {icon}
+            <Text style={[styles.menuRowText, { color }]}>{label}</Text>
+        </Pressable>
+    );
+
+    return (
+        <View style={styles.root}>
+            <View style={styles.topBar}>
+                <Pressable
+                    onPress={onDone}
+                    hitSlop={10}
+                    style={styles.iconButton}
+                    accessibilityRole="button"
+                    accessibilityLabel={doneLabel}
+                >
+                    <ArrowLeft size={22} color={tc.text} />
+                </Pressable>
+                <View style={styles.destinationGroup}>
+                    {chip('destination', destinationLabel, onOpenDestinationPicker, {
+                        color: destinationColor,
+                        muted: !project && !area,
+                        trailing: <ChevronDown size={14} color={tc.secondaryText} />,
+                    })}
+                    {project && has('section')
+                        ? chip(
+                            'section',
+                            section?.title ?? tFallback(t, 'taskEdit.compact.noSection', 'No section'),
+                            onOpenSectionPicker,
+                            { muted: !section, trailing: <ChevronDown size={14} color={tc.secondaryText} /> },
+                        )
+                        : null}
+                </View>
+                <Pressable
+                    onPress={() => setSheet('status')}
+                    hitSlop={6}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('taskStatus.changeStatus')}
+                    style={[styles.statusPill, { backgroundColor: currentStatusColors.bg, borderColor: currentStatusColors.border }]}
+                >
+                    <Text style={[styles.statusText, { color: currentStatusColors.text }]}>{t(`status.${status}`)}</Text>
+                </Pressable>
+                <Pressable
+                    onPress={() => setSheet('menu')}
+                    hitSlop={10}
+                    style={styles.iconButton}
+                    accessibilityRole="button"
+                    accessibilityLabel={tFallback(t, 'common.more', 'More')}
+                >
+                    <MoreVertical size={20} color={tc.text} />
+                </Pressable>
+            </View>
+
+            <View style={styles.metaRows}>
+                {has('contexts') ? (
+                    <View style={styles.metaRow}>
+                        {contexts.map((context) => chip(context, context, () => setSheet('contexts'), {
+                            icon: <AtSign size={13} color={tc.tint} />,
+                        }))}
+                        {chip(
+                            'add-context',
+                            contexts.length > 0 ? '' : tFallback(t, 'taskEdit.compact.addContext', 'Context'),
+                            () => setSheet('contexts'),
+                            { icon: <AtSign size={13} color={tc.secondaryText} />, muted: true },
+                        )}
+                    </View>
+                ) : null}
+                <Pressable
+                    onPress={() => setSheet('schedule')}
+                    style={styles.scheduleRow}
+                    accessibilityRole="button"
+                    accessibilityLabel={tFallback(t, 'taskEdit.schedulingLabel', 'Scheduling')}
+                >
+                    <CalendarDays size={18} color={scheduleParts.length > 0 ? tc.tint : tc.secondaryText} />
+                    {scheduleParts.length === 0 ? (
+                        <Text style={[styles.schedulePlaceholder, { color: tc.secondaryText }]}>
+                            {tFallback(t, 'taskEdit.schedulingLabel', 'Scheduling')}
+                        </Text>
+                    ) : scheduleParts.map((part) => (
+                        <View key={part.key} style={styles.scheduleItem}>
+                            <Text style={[styles.scheduleLabel, { color: tc.secondaryText }]}>{part.label}</Text>
+                            <Text style={[styles.scheduleValue, { color: tc.tint }]} numberOfLines={1}>{part.value}</Text>
+                        </View>
+                    ))}
+                    {hasRecurrence ? <Repeat size={14} color={tc.tint} /> : null}
+                </Pressable>
+            </View>
+
+            <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} keyboardShouldPersistTaps="handled">
+                <TextInput
+                    ref={titleInputRef}
+                    value={titleDraft}
+                    onChangeText={onTitleDraftChange}
+                    placeholder={t('taskEdit.titleLabel')}
+                    placeholderTextColor={tc.secondaryText}
+                    style={[styles.titleInput, { color: tc.text }]}
+                    multiline
+                    accessibilityLabel={t('taskEdit.titleLabel')}
+                />
+                {has('description') ? renderField('description') : null}
+                {has('checklist') ? renderField('checklist') : null}
+                {tags.length > 0 || priority ? (
+                    <View style={styles.tagRow}>
+                        {priority ? chip('priority', t(`priority.${priority}`), () => setSheet('priority'), {
+                            icon: <Flag size={13} color={priorityColors[priority]} />,
+                        }) : null}
+                        {tags.map((tag) => chip(tag, tag.replace(/^#/, ''), () => setSheet('tags'), {
+                            icon: <Tag size={12} color={tc.secondaryText} />,
+                        }))}
+                    </View>
+                ) : null}
+            </ScrollView>
+
+            <View style={[styles.toolbar, { borderColor: tc.border, backgroundColor: tc.bg }]}>
+                {has('tags') ? toolbarButton('tags', t('taskEdit.tagsLabel'), <Tag size={22} color={tags.length ? tc.tint : tc.secondaryText} />) : null}
+                {has('priority') ? toolbarButton('priority', t('taskEdit.priorityLabel'), <Flag size={22} color={priority ? priorityColors[priority] : tc.secondaryText} />) : null}
+                {moreFields.length > 0 ? toolbarButton('more', tFallback(t, 'common.more', 'More'), <MoreHorizontal size={22} color={tc.secondaryText} />) : null}
+            </View>
+
+            <Sheet visible={sheet === 'status'} title={t('taskStatus.changeStatus')} onClose={closeSheet} tc={tc} doneLabel={doneLabel}>
+                <View style={styles.statusGrid}>
+                    {STATUS_OPTIONS.map((option) => {
+                        const colors = statusColors[option];
+                        const selected = option === status;
+                        return (
+                            <Pressable
+                                key={option}
+                                onPress={() => {
+                                    closeSheet();
+                                    onStatusChange(option);
+                                }}
+                                style={[
+                                    styles.statusOption,
+                                    { borderColor: colors.border },
+                                    selected && { backgroundColor: colors.bg },
+                                ]}
+                                accessibilityRole="button"
+                                accessibilityState={{ selected }}
+                                accessibilityLabel={t(`status.${option}`)}
+                            >
+                                <Text style={[styles.statusOptionText, { color: colors.text }]}>{t(`status.${option}`)}</Text>
+                            </Pressable>
+                        );
+                    })}
+                </View>
+            </Sheet>
+            <Sheet visible={sheet === 'contexts'} title={t('taskEdit.contextsLabel')} onClose={closeSheet} tc={tc} doneLabel={doneLabel}>
+                {renderField('contexts')}
+            </Sheet>
+            <Sheet visible={sheet === 'schedule'} title={tFallback(t, 'taskEdit.schedulingLabel', 'Scheduling')} onClose={closeSheet} tc={tc} doneLabel={doneLabel}>
+                {SCHEDULE_FIELDS.filter(has).map((fieldId) => (
+                    <React.Fragment key={fieldId}>{renderField(fieldId)}</React.Fragment>
+                ))}
+            </Sheet>
+            <Sheet visible={sheet === 'tags'} title={t('taskEdit.tagsLabel')} onClose={closeSheet} tc={tc} doneLabel={doneLabel}>
+                {renderField('tags')}
+            </Sheet>
+            <Sheet visible={sheet === 'priority'} title={t('taskEdit.priorityLabel')} onClose={closeSheet} tc={tc} doneLabel={doneLabel}>
+                {renderField('priority')}
+            </Sheet>
+            <Sheet visible={sheet === 'more'} title={tFallback(t, 'common.more', 'More')} onClose={closeSheet} tc={tc} doneLabel={doneLabel}>
+                {moreFields.map((fieldId) => (
+                    <React.Fragment key={fieldId}>{renderField(fieldId)}</React.Fragment>
+                ))}
+            </Sheet>
+            <Sheet visible={sheet === 'menu'} title={tFallback(t, 'common.more', 'More')} onClose={closeSheet} tc={tc} doneLabel={doneLabel}>
+                {menuRow('share', t('common.share'), <Share2 size={18} color={tc.text} />, props.onShare)}
+                {menuRow('duplicate', t('taskEdit.duplicateTask'), <Copy size={18} color={tc.text} />, props.onDuplicate)}
+                {menuRow('delete', t('common.delete'), <Trash2 size={18} color={tc.danger} />, props.onDelete, tc.danger)}
+                {menuRow('close', doneLabel, <X size={18} color={tc.secondaryText} />, () => {})}
+            </Sheet>
+
+            {showDatePicker && Platform.OS === 'android' ? (
+                <DateTimePicker
+                    value={(() => {
+                        const { draft: d, pendingStartDate, pendingDueDate, getSafePickerDateValue } = props;
+                        if (showDatePicker === 'start') return getSafePickerDateValue(d?.startTime);
+                        if (showDatePicker === 'start-time') return pendingStartDate ?? getSafePickerDateValue(d?.startTime);
+                        if (showDatePicker === 'review' || showDatePicker === 'review-time') return getSafePickerDateValue(d?.reviewAt);
+                        if (showDatePicker === 'recurrence-end') {
+                            return getSafePickerDateValue(parseRRuleString(d?.recurrenceRRule ?? '').until);
+                        }
+                        if (showDatePicker === 'due-time') return pendingDueDate ?? getSafePickerDateValue(d?.dueDate);
+                        return getSafePickerDateValue(d?.dueDate);
+                    })()}
+                    mode={showDatePicker === 'start-time' || showDatePicker === 'due-time' || showDatePicker === 'review-time' ? 'time' : 'date'}
+                    display="default"
+                    onChange={props.onDateChange}
+                />
+            ) : null}
+        </View>
+    );
+}
+
+const styles = StyleSheet.create({
+    root: { flex: 1 },
+    topBar: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 8,
+        paddingTop: 6,
+        paddingBottom: 4,
+        gap: 6,
+    },
+    iconButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+    destinationGroup: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
+    chip: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5,
+        paddingHorizontal: 10,
+        paddingVertical: 5,
+        borderRadius: 14,
+        borderWidth: StyleSheet.hairlineWidth,
+        maxWidth: 170,
+        flexShrink: 1,
+    },
+    chipText: { fontSize: 13, fontWeight: '500', flexShrink: 1 },
+    dot: { width: 8, height: 8, borderRadius: 4 },
+    statusPill: {
+        paddingHorizontal: 12,
+        paddingVertical: 5,
+        borderRadius: 14,
+        borderWidth: 1,
+    },
+    statusText: { fontSize: 13, fontWeight: '600' },
+    metaRows: { paddingHorizontal: 16, gap: 8, paddingBottom: 6 },
+    metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' },
+    scheduleRow: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 36 },
+    schedulePlaceholder: { fontSize: 14 },
+    scheduleItem: { alignItems: 'flex-start' },
+    scheduleLabel: { fontSize: 10, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.4 },
+    scheduleValue: { fontSize: 14, fontWeight: '500' },
+    body: { flex: 1 },
+    bodyContent: { paddingHorizontal: 16, paddingBottom: 40, gap: 4 },
+    titleInput: { fontSize: 22, fontWeight: '700', paddingVertical: 6, paddingHorizontal: 0 },
+    tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 },
+    toolbar: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderTopWidth: StyleSheet.hairlineWidth,
+    },
+    toolbarButton: { width: 44, height: 40, alignItems: 'center', justifyContent: 'center' },
+    statusGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    statusOption: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16, borderWidth: 1 },
+    statusOptionText: { fontSize: 14, fontWeight: '600' },
+    menuRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth },
+    menuRowText: { fontSize: 15 },
+});
+
+const sheetStyles = StyleSheet.create({
+    root: { flex: 1, justifyContent: 'flex-end' },
+    backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.4)' },
+    panel: {
+        maxHeight: '80%',
+        borderTopLeftRadius: 18,
+        borderTopRightRadius: 18,
+        borderWidth: StyleSheet.hairlineWidth,
+        paddingBottom: 16,
+    },
+    grabber: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, marginTop: 8 },
+    header: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 16,
+        paddingVertical: 10,
+    },
+    title: { fontSize: 16, fontWeight: '700' },
+    done: { fontSize: 15, fontWeight: '600' },
+    content: { paddingHorizontal: 16, paddingBottom: 12 },
+});
