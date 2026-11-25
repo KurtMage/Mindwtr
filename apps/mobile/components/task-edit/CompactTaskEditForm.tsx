@@ -595,7 +595,7 @@ const styles = StyleSheet.create({
     railIcon: { width: 36, height: 38, alignItems: 'center', justifyContent: 'center' },
     railContent: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, minWidth: 0 },
     body: { flex: 1 },
-    bodyContent: { paddingHorizontal: 16, paddingBottom: 40, gap: 4 },
+    bodyContent: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 40, gap: 4 },
     titleInput: { fontSize: 22, fontWeight: '700', paddingVertical: 6, paddingHorizontal: 0 },
     tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 },
     toolbar: {
