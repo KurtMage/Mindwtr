@@ -1,5 +1,6 @@
 import React, { type ReactNode, useEffect, useMemo, useState } from 'react';
 import {
+    Dimensions,
     Keyboard,
     KeyboardAvoidingView,
     Modal,
@@ -118,7 +119,10 @@ function Sheet({
     const [keyboardHeight, setKeyboardHeight] = useState(0);
     useEffect(() => {
         if (!visible || Platform.OS !== 'android') return undefined;
-        const show = Keyboard.addListener('keyboardDidShow', (event) => setKeyboardHeight(event.endCoordinates.height));
+        const show = Keyboard.addListener('keyboardDidShow', (event) => {
+            const fromScreenTop = Dimensions.get('screen').height - event.endCoordinates.screenY;
+            setKeyboardHeight(Math.max(event.endCoordinates.height, fromScreenTop));
+        });
         const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardHeight(0));
         return () => {
             show.remove();
@@ -133,7 +137,7 @@ function Sheet({
                 behavior={Platform.OS === 'ios' ? 'padding' : undefined}
             >
                 <Pressable style={sheetStyles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel={doneLabel} />
-                <View style={[sheetStyles.panel, { backgroundColor: tc.cardBg, borderColor: tc.border, paddingBottom: keyboardHeight > 0 ? 12 : 16 + insets.bottom, marginBottom: keyboardHeight }]}>
+                <View style={[sheetStyles.panel, { backgroundColor: tc.cardBg, borderColor: tc.border, paddingBottom: keyboardHeight > 0 ? 20 : 16 + insets.bottom, marginBottom: keyboardHeight }]}>
                     <View style={[sheetStyles.grabber, { backgroundColor: tc.border }]} />
                     <View style={sheetStyles.header}>
                         <Text style={[sheetStyles.title, { color: tc.text }]} accessibilityRole="header">{title}</Text>
