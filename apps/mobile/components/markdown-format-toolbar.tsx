@@ -373,7 +373,6 @@ export function MarkdownFormatToolbar({
     const showFormatActions = formatToggle ? formatToggle.open : !leadingContent;
     const toolbarContent = (
         <View style={styles.row}>
-            {leadingContent}
             {formatToggle ? (
                 <Pressable
                     focusable={false}
@@ -395,6 +394,7 @@ export function MarkdownFormatToolbar({
                     <Text style={{ color: formatToggle.open ? tc.tint : tc.text, fontSize, fontWeight: '700', textDecorationLine: 'underline' }}>A</Text>
                 </Pressable>
             ) : null}
+            {formatToggle?.open ? null : leadingContent}
             {showFormatActions ? (
             <>
             <ScrollView
