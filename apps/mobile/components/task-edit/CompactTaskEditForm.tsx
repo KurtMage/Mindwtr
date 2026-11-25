@@ -306,6 +306,7 @@ function TokenSearch({
     const add = (token: string) => {
         if (!isSelected(token)) onToggle(token);
         setQuery('');
+        requestAnimationFrame(() => inputRef.current?.focus());
     };
     const tokenChip = (key: string, label: string, onPress: () => void, trailing?: ReactNode, accent = false) => (
         <Pressable
@@ -663,7 +664,7 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
                 />
                 </View>
                 {has('description') ? renderField('description') : null}
-                {has('checklist') && checklistVisible ? renderField('checklist') : null}
+                {has('checklist') && checklistVisible ? renderField('checklist', { hideFieldHeading: true }) : null}
                 {tags.length > 0 ? (
                     <View style={styles.tagRow}>
                         {tags.map((tag) => chip(tag, tag.replace(/^#/, ''), () => props.onRemoveTag(tag), {

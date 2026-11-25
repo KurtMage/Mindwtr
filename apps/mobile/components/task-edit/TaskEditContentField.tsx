@@ -91,6 +91,7 @@ export function TaskEditContentField({
     setShowDescriptionPreview,
     showDescriptionPreview,
     hideDescriptionHeader = false,
+    hideFieldHeading = false,
     styles,
     t,
     task,
@@ -515,7 +516,7 @@ export function TaskEditContentField({
                             accessibilityRole="button"
                             accessibilityLabel={t('taskEdit.descriptionLabel')}
                             accessibilityHint={t('markdown.edit')}
-                            style={{ paddingTop: 4, minHeight: 72 }}
+                            style={{ paddingTop: 4, paddingBottom: 8 }}
                         >
                             <MarkdownText markdown={descriptionDraft || ''} tc={tc} direction={resolvedDirection} />
                         </Pressable>
@@ -537,7 +538,7 @@ export function TaskEditContentField({
                             />
                             <TextInput
                                 ref={descriptionInputRef}
-                                style={[styles.input, styles.textArea, inputStyle, hideDescriptionHeader && { backgroundColor: 'transparent', borderWidth: 0, paddingHorizontal: 0, paddingTop: 4, minHeight: 72 }, textDirectionStyle]}
+                                style={[styles.input, styles.textArea, inputStyle, hideDescriptionHeader && { backgroundColor: 'transparent', borderWidth: 0, paddingHorizontal: 0, paddingTop: 4, minHeight: 44 }, textDirectionStyle]}
                                 value={descriptionDraft}
                                 onFocus={(event) => {
                                     setIsDescriptionInputFocused(true);
@@ -724,7 +725,9 @@ export function TaskEditContentField({
 
             return (
                 <View style={styles.formGroup}>
+                    {hideFieldHeading && !checklistOrderMode ? null : (
                     <View style={styles.checklistHeader}>
+                        {hideFieldHeading ? null : (
                         <FieldHeading
                             icon={ListChecks}
                             label={field.label}
@@ -732,6 +735,7 @@ export function TaskEditContentField({
                             labelStyle={[styles.label, styles.checklistHeaderLabel, { color: tc.secondaryText }]}
                             rowStyle={{ flex: 1, marginBottom: 0 }}
                         />
+                        )}
                         {field.canReorder ? (
                             <TouchableOpacity
                                 accessibilityRole="button"
@@ -746,6 +750,7 @@ export function TaskEditContentField({
                             </TouchableOpacity>
                         ) : null}
                     </View>
+                    )}
                     {draft?.recurrence && task?.taskMode !== 'list' && !isReference && Boolean(checklist?.length) && (
                         <View>
                             <View style={styles.checklistHeader}>
@@ -757,7 +762,7 @@ export function TaskEditContentField({
                             <Text style={[styles.helperText, { color: tc.secondaryText }]}>{t('taskEdit.resetChecklistOnRepeatHint')}</Text>
                         </View>
                     )}
-                    <View ref={checklistDrag.listRef} style={[styles.checklistContainer, { backgroundColor: tc.cardBg, borderColor: tc.border }]}>
+                    <View ref={checklistDrag.listRef} style={[styles.checklistContainer, { backgroundColor: tc.cardBg, borderColor: tc.border }, hideFieldHeading && { backgroundColor: 'transparent', borderWidth: 0, paddingHorizontal: 0, paddingVertical: 0 }]}>
                         {checklistOrderMode ? (
                             <View style={styles.checklistOrderPanel} testID="mobile-checklist-order-panel">
                                 {field.items.map((item) => {
@@ -847,6 +852,7 @@ export function TaskEditContentField({
                                                 onLayout={() => handleChecklistRowLayout(checklistItemKey)}
                                                 style={[
                                                     styles.checklistInput,
+                                                    hideFieldHeading && { paddingVertical: 4 },
                                                     textDirectionStyle,
                                                     { color: item.struck ? tc.secondaryText : tc.text },
                                                     item.struck && styles.completedText,
@@ -881,6 +887,9 @@ export function TaskEditContentField({
                                                 accessibilityHint={field.labels.placeholder}
                                                 returnKeyType="next"
                                                 blurOnSubmit={false}
+                                                multiline={hideFieldHeading}
+                                                scrollEnabled={!hideFieldHeading}
+                                                submitBehavior={hideFieldHeading ? 'submit' : undefined}
                                                 onSubmitEditing={() => handleChecklistSubmit(index, checklistItemKey)}
                                             />
                                             <TouchableOpacity
@@ -894,6 +903,31 @@ export function TaskEditContentField({
                                         </View>
                                     );
                                 })}
+                                {hideFieldHeading ? (
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 20, paddingVertical: 10 }}>
+                                        <TouchableOpacity
+                                            onPress={() => editChecklist({ kind: 'add' })}
+                                            accessibilityRole="button"
+                                            style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
+                                            hitSlop={8}
+                                        >
+                                            <Plus size={16} color={tc.tint} accessible={false} />
+                                            <Text style={{ color: tc.tint, fontSize: 15, fontWeight: '500' }}>{field.labels.add}</Text>
+                                        </TouchableOpacity>
+                                        <View style={{ flex: 1 }} />
+                                        {field.canReorder ? (
+                                            <TouchableOpacity onPress={() => setChecklistOrderMode(true)} accessibilityRole="button" hitSlop={8}>
+                                                <Text style={{ color: tc.secondaryText, fontSize: 14 }}>{field.labels.reorder}</Text>
+                                            </TouchableOpacity>
+                                        ) : null}
+                                        {field.canReset ? (
+                                            <TouchableOpacity onPress={handleResetChecklist} accessibilityRole="button" hitSlop={8}>
+                                                <Text style={{ color: tc.secondaryText, fontSize: 14 }}>{field.labels.reset}</Text>
+                                            </TouchableOpacity>
+                                        ) : null}
+                                    </View>
+                                ) : (
+                                <>
                                 <TouchableOpacity
                                     style={[styles.addChecklistBtn, { backgroundColor: tc.cardBg, borderColor: tc.border }]}
                                     onPress={() => {
@@ -915,6 +949,8 @@ export function TaskEditContentField({
                                             </Text>
                                         </TouchableOpacity>
                                     </View>
+                                )}
+                                </>
                                 )}
                             </>
                         )}
