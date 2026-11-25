@@ -10,6 +10,7 @@ import {
     TextInput,
     View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import {
     ArrowLeft,
@@ -93,14 +94,15 @@ function Sheet({
     doneLabel: string;
     children: ReactNode;
 }) {
+    const insets = useSafeAreaInsets();
     return (
-        <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+        <Modal visible={visible} transparent statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={onClose}>
             <KeyboardAvoidingView
                 style={sheetStyles.root}
                 behavior={Platform.OS === 'ios' ? 'padding' : undefined}
             >
                 <Pressable style={sheetStyles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel={doneLabel} />
-                <View style={[sheetStyles.panel, { backgroundColor: tc.cardBg, borderColor: tc.border }]}>
+                <View style={[sheetStyles.panel, { backgroundColor: tc.cardBg, borderColor: tc.border, paddingBottom: 16 + insets.bottom }]}>
                     <View style={[sheetStyles.grabber, { backgroundColor: tc.border }]} />
                     <View style={sheetStyles.header}>
                         <Text style={[sheetStyles.title, { color: tc.text }]} accessibilityRole="header">{title}</Text>
