@@ -137,7 +137,7 @@ function Sheet({
                 behavior={Platform.OS === 'ios' ? 'padding' : undefined}
             >
                 <Pressable style={sheetStyles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel={doneLabel} />
-                <View style={[sheetStyles.panel, { backgroundColor: tc.cardBg, borderColor: tc.border, paddingBottom: keyboardHeight > 0 ? 20 : 16 + insets.bottom, marginBottom: keyboardHeight }]}>
+                <View style={[sheetStyles.panel, { backgroundColor: tc.cardBg, borderColor: tc.border, paddingBottom: keyboardHeight > 0 ? 0 : 16 + insets.bottom, marginBottom: keyboardHeight }]}>
                     <View style={[sheetStyles.grabber, { backgroundColor: tc.border }]} />
                     <View style={sheetStyles.header}>
                         <Text style={[sheetStyles.title, { color: tc.text }]} accessibilityRole="header">{title}</Text>
@@ -145,7 +145,7 @@ function Sheet({
                             <Text style={[sheetStyles.done, { color: tc.tint }]}>{doneLabel}</Text>
                         </Pressable>
                     </View>
-                    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={sheetStyles.content}>
+                    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[sheetStyles.content, keyboardHeight > 0 && { paddingBottom: 0 }]}>
                         {children}
                     </ScrollView>
                 </View>
