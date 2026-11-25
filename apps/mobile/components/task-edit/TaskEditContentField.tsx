@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+    Pressable,
     Text,
     Switch,
     TextInput,
@@ -99,6 +100,16 @@ export function TaskEditContentField({
 }: TaskEditContentFieldProps) {
     const inputStyle = { backgroundColor: tc.inputBg, borderColor: tc.border, color: tc.text };
     const [checklistOrderMode, setChecklistOrderMode] = React.useState(false);
+    const [notesEditing, setNotesEditing] = React.useState(false);
+    const showNotesPreview = hideDescriptionHeader
+        && !notesEditing
+        && !isDescriptionInputFocused
+        && Boolean(descriptionDraft?.trim());
+    React.useEffect(() => {
+        if (!notesEditing) return undefined;
+        const timer = setTimeout(() => descriptionInputRef.current?.focus(), 30);
+        return () => clearTimeout(timer);
+    }, [descriptionInputRef, notesEditing]);
     const rowSession = React.useMemo(() => new ChecklistEditorRows(task?.id), [task?.id]);
     const checklistRows = rowSession.sync(checklist ?? []);
     const [checklistMenuRow, setChecklistMenuRow] = React.useState<string | null>(null);
@@ -498,7 +509,17 @@ export function TaskEditContentField({
                         </View>
                     </View>
                     )}
-                    {showDescriptionPreview ? (
+                    {showNotesPreview ? (
+                        <Pressable
+                            onPress={() => setNotesEditing(true)}
+                            accessibilityRole="button"
+                            accessibilityLabel={t('taskEdit.descriptionLabel')}
+                            accessibilityHint={t('markdown.edit')}
+                            style={{ paddingTop: 4, minHeight: 72 }}
+                        >
+                            <MarkdownText markdown={descriptionDraft || ''} tc={tc} direction={resolvedDirection} />
+                        </Pressable>
+                    ) : showDescriptionPreview ? (
                         <View style={[styles.markdownPreview, { backgroundColor: tc.filterBg, borderColor: tc.border }]}>
                             <MarkdownText markdown={descriptionDraft || ''} tc={tc} direction={resolvedDirection} />
                         </View>
@@ -534,6 +555,7 @@ export function TaskEditContentField({
                                     setTimeout(() => {
                                         if (!descriptionInputRef.current?.isFocused?.()) {
                                             setIsDescriptionInputFocused(false);
+                                            setNotesEditing(false);
                                         }
                                     }, 0);
                                 }}
