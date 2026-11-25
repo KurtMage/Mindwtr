@@ -107,6 +107,8 @@ type CompactTaskEditFormProps = {
     getSafePickerDateValue: (dateStr?: string) => Date;
     onDateChange: (event: DateTimePickerEvent, selectedDate?: Date) => void;
     checklistCount: number;
+    checklistItems: { id: string; title: string; isCompleted: boolean }[];
+    onChecklistChange: (next: { id: string; title: string; isCompleted: boolean }[]) => void;
     onRemoveContext: (token: string) => void;
     onRemoveTag: (token: string) => void;
     applyQuickDate: (mode: 'start' | 'due' | 'review', selectedDate: Date | null) => void;
@@ -384,6 +386,7 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
         if (props.checklistCount > 0) setChecklistVisible(true);
     }, [props.checklistCount]);
     const [keyboardVisible, setKeyboardVisible] = useState(false);
+    const [checklistEditing, setChecklistEditing] = useState(false);
     const { titleFocused, onTitleFocusChange, descriptionFormat } = props;
     const setSheet = (next: SheetId | null) => {
         if (next) Keyboard.dismiss();
@@ -393,6 +396,7 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
         const show = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true));
         const hide = Keyboard.addListener('keyboardDidHide', () => {
             setKeyboardVisible(false);
+            setChecklistEditing(false);
             TextInput.State.currentlyFocusedInput()?.blur();
         });
         return () => {
@@ -664,7 +668,55 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
                 />
                 </View>
                 {has('description') ? renderField('description') : null}
-                {has('checklist') && checklistVisible ? renderField('checklist', { hideFieldHeading: true }) : null}
+                {has('checklist') && checklistVisible ? (
+                    checklistEditing || props.checklistItems.length === 0 ? (
+                        <View>
+                            {renderField('checklist', { hideFieldHeading: true })}
+                            {props.checklistItems.length > 0 ? (
+                                <Pressable onPress={() => setChecklistEditing(false)} accessibilityRole="button" style={styles.checklistDone} hitSlop={8}>
+                                    <Text style={{ color: tc.tint, fontSize: 15, fontWeight: '600' }}>{doneLabel}</Text>
+                                </Pressable>
+                            ) : null}
+                        </View>
+                    ) : (
+                        <View style={styles.checklistView}>
+                            {props.checklistItems.map((item, index) => (
+                                <View key={item.id || index} style={styles.checklistViewRow}>
+                                    <Pressable
+                                        onPress={() => props.onChecklistChange(props.checklistItems.map((entry, entryIndex) => (
+                                            entryIndex === index ? { ...entry, isCompleted: !entry.isCompleted } : entry
+                                        )))}
+                                        hitSlop={8}
+                                        accessibilityRole="checkbox"
+                                        accessibilityState={{ checked: item.isCompleted }}
+                                        accessibilityLabel={item.title}
+                                        style={[
+                                            styles.checklistViewBox,
+                                            { borderColor: item.isCompleted ? tc.tint : tc.secondaryText },
+                                            item.isCompleted && { backgroundColor: tc.tint },
+                                        ]}
+                                    >
+                                        {item.isCompleted ? <Check size={14} color={tc.onTint} strokeWidth={3} /> : null}
+                                    </Pressable>
+                                    <Pressable
+                                        onPress={() => setChecklistEditing(true)}
+                                        style={{ flex: 1 }}
+                                        accessibilityRole="button"
+                                        accessibilityHint={tFallback(t, 'common.edit', 'Edit')}
+                                    >
+                                        <Text style={[
+                                            styles.checklistViewText,
+                                            { color: item.isCompleted ? tc.secondaryText : tc.text },
+                                            item.isCompleted && styles.titleDone,
+                                        ]}>
+                                            {item.title}
+                                        </Text>
+                                    </Pressable>
+                                </View>
+                            ))}
+                        </View>
+                    )
+                ) : null}
                 {tags.length > 0 ? (
                     <View style={styles.tagRow}>
                         {tags.map((tag) => chip(tag, tag.replace(/^#/, ''), () => props.onRemoveTag(tag), {
@@ -951,6 +1003,11 @@ const styles = StyleSheet.create({
     railContent: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, minWidth: 0 },
     body: { flex: 1 },
     bodyContent: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 40, gap: 4 },
+    checklistView: { gap: 2, paddingVertical: 4 },
+    checklistViewRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 6 },
+    checklistViewBox: { width: 22, height: 22, borderRadius: 6, borderWidth: 2, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
+    checklistViewText: { fontSize: 16, lineHeight: 22 },
+    checklistDone: { alignSelf: 'flex-end', paddingVertical: 6 },
     titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
     doneBox: { width: 24, height: 24, borderRadius: 6, borderWidth: 2, alignItems: 'center', justifyContent: 'center', marginTop: 10 },
     titleInput: { flex: 1, fontSize: 22, fontWeight: '700', paddingVertical: 6, paddingHorizontal: 0 },

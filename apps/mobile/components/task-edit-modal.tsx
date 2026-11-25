@@ -1336,6 +1336,8 @@ function TaskEditModalInner({
                             formatTimeEstimateLabel={formatTimeEstimateLabel}
                             onRemoveTag={toggleQuickTagToken}
                             checklistCount={taskEditDraft?.checklist?.length ?? 0}
+                            checklistItems={taskEditDraft?.checklist ?? []}
+                            onChecklistChange={applyChecklistUpdate}
                             titleFocused={isTitleInputFocused}
                             onTitleFocusChange={handleTitleInputFocusChange}
                             descriptionFormat={{
