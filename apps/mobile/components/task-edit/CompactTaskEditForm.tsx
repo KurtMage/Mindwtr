@@ -377,6 +377,7 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
     const [formatOpen, setFormatOpen] = useState(false);
     const [customTime, setCustomTime] = useState(false);
     const [scheduleAdvanced, setScheduleAdvanced] = useState(false);
+    const statusBeforeDoneRef = useRef<TaskStatus>('next');
     const [checklistVisible, setChecklistVisible] = useState(props.checklistCount > 0);
     useEffect(() => {
         if (props.checklistCount > 0) setChecklistVisible(true);
@@ -622,18 +623,45 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
             </View>
 
             <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} keyboardShouldPersistTaps="handled">
+                <View style={styles.titleRow}>
+                <Pressable
+                    onPress={() => {
+                        if (status === 'done') {
+                            onStatusChange(statusBeforeDoneRef.current === 'done' ? 'next' : statusBeforeDoneRef.current);
+                            return;
+                        }
+                        statusBeforeDoneRef.current = status;
+                        onStatusChange('done');
+                    }}
+                    hitSlop={10}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: status === 'done' }}
+                    accessibilityLabel={t('status.done')}
+                    style={[
+                        styles.doneBox,
+                        { borderColor: status === 'done' ? statusColors.done.text : tc.secondaryText },
+                        status === 'done' && { backgroundColor: statusColors.done.text },
+                    ]}
+                >
+                    {status === 'done' ? <Check size={18} color={tc.bg} strokeWidth={3} /> : null}
+                </Pressable>
                 <TextInput
                     ref={titleInputRef}
                     value={titleDraft}
                     onChangeText={onTitleDraftChange}
                     placeholder={t('taskEdit.titleLabel')}
                     placeholderTextColor={tc.secondaryText}
-                    style={[styles.titleInput, { color: tc.text }]}
+                    style={[
+                        styles.titleInput,
+                        { color: status === 'done' ? tc.secondaryText : tc.text },
+                        status === 'done' && styles.titleDone,
+                    ]}
                     onFocus={() => onTitleFocusChange(true)}
                     onBlur={() => onTitleFocusChange(false)}
                     multiline
                     accessibilityLabel={t('taskEdit.titleLabel')}
                 />
+                </View>
                 {has('description') ? renderField('description') : null}
                 {has('checklist') && checklistVisible ? renderField('checklist') : null}
                 {tags.length > 0 ? (
@@ -922,7 +950,10 @@ const styles = StyleSheet.create({
     railContent: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, minWidth: 0 },
     body: { flex: 1 },
     bodyContent: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 40, gap: 4 },
-    titleInput: { fontSize: 22, fontWeight: '700', paddingVertical: 6, paddingHorizontal: 0 },
+    titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+    doneBox: { width: 24, height: 24, borderRadius: 6, borderWidth: 2, alignItems: 'center', justifyContent: 'center', marginTop: 10 },
+    titleInput: { flex: 1, fontSize: 22, fontWeight: '700', paddingVertical: 6, paddingHorizontal: 0 },
+    titleDone: { textDecorationLine: 'line-through' },
     tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 },
     toolbar: {
         flexDirection: 'row',
