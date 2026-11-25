@@ -1323,6 +1323,10 @@ function TaskEditModalInner({
                             getSafePickerDateValue={getSafePickerDateValue}
                             onDateChange={onDateChange}
                             onRemoveContext={toggleQuickContextToken}
+                            setDraftField={setDraftField}
+                            priorityOptions={priorityOptions}
+                            energyLevelOptions={energyLevelOptions}
+                            timeEstimateOptions={timeEstimateOptions}
                             contextPool={contextSuggestionPool}
                             tagPool={tagSuggestionPool}
                             frequentContexts={frequentContextSuggestions}

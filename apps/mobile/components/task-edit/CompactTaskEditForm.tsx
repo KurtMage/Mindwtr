@@ -16,6 +16,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import {
     ArrowLeft,
+    Ban,
+    Check,
     BatteryFull,
     BatteryLow,
     BatteryMedium,
@@ -38,6 +40,8 @@ import {
 } from 'lucide-react-native';
 import {
     getTaskEditorTokenMatches,
+    type TaskEnergyLevel,
+    type TaskPriority,
     type TimeEstimate,
     createDateFormatter,
     formatI18nTemplate,
@@ -105,6 +109,10 @@ type CompactTaskEditFormProps = {
     frequentContexts: string[];
     frequentTags: string[];
     formatTimeEstimateLabel: (value: TimeEstimate) => string;
+    setDraftField: (field: 'priority' | 'energyLevel' | 'timeEstimate', value: never) => void;
+    priorityOptions: TaskPriority[];
+    energyLevelOptions: TaskEnergyLevel[];
+    timeEstimateOptions: { value: TimeEstimate | ''; label: string }[];
     titleFocused: boolean;
     onTitleFocusChange: (focused: boolean) => void;
     descriptionFormat: {
@@ -195,6 +203,49 @@ function Sheet({
 }
 
 const PRIORITY_RANK = { urgent: 'P1', high: 'P2', medium: 'P3', low: 'P4' } as const;
+
+type OptionRow = { value: string; label: string; hint?: string; icon?: ReactNode };
+
+function OptionList({
+    options,
+    selected,
+    onSelect,
+    tc,
+}: {
+    options: OptionRow[];
+    selected: string;
+    onSelect: (value: string) => void;
+    tc: ThemeColors;
+}) {
+    return (
+        <View>
+            {options.map((option, index) => {
+                const isSelected = option.value === selected;
+                return (
+                    <Pressable
+                        key={option.value || 'none'}
+                        onPress={() => onSelect(option.value)}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: isSelected }}
+                        accessibilityLabel={option.hint ? `${option.label}, ${option.hint}` : option.label}
+                        style={({ pressed }) => [
+                            styles.optionRow,
+                            index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: tc.border },
+                            pressed && { backgroundColor: tc.filterBg },
+                        ]}
+                    >
+                        <View style={styles.optionIcon}>{option.icon}</View>
+                        <Text style={[styles.optionLabel, { color: tc.text }, isSelected && styles.optionLabelSelected]}>{option.label}</Text>
+                        {option.hint ? <Text style={[styles.optionHint, { color: tc.secondaryText }]}>{option.hint}</Text> : null}
+                        <View style={styles.optionCheck}>
+                            {isSelected ? <Check size={20} color={tc.tint} /> : null}
+                        </View>
+                    </Pressable>
+                );
+            })}
+        </View>
+    );
+}
 
 const ENERGY_ICONS = { low: BatteryLow, medium: BatteryMedium, high: BatteryFull } as const;
 
@@ -303,6 +354,7 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
     } = props;
     const [sheet, setSheetState] = useState<SheetId | null>(null);
     const [formatOpen, setFormatOpen] = useState(false);
+    const [customTime, setCustomTime] = useState(false);
     const [checklistVisible, setChecklistVisible] = useState(props.checklistCount > 0);
     useEffect(() => {
         if (props.checklistCount > 0) setChecklistVisible(true);
@@ -326,7 +378,10 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
     }, []);
     const statusColors = useStatusColors();
     const priorityColors = usePriorityColors();
-    const closeSheet = () => setSheet(null);
+    const closeSheet = () => {
+        setSheet(null);
+        setCustomTime(false);
+    };
     const doneLabel = tFallback(t, 'common.done', 'Done');
     const has = (fieldId: TaskEditorFieldId) => availableFields.includes(fieldId);
 
@@ -594,31 +649,19 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
             />
 
             <Sheet visible={sheet === 'status'} title={t('taskStatus.changeStatus')} onClose={closeSheet} tc={tc} doneLabel={doneLabel}>
-                <View style={styles.statusGrid}>
-                    {STATUS_OPTIONS.map((option) => {
-                        const colors = statusColors[option];
-                        const selected = option === status;
-                        return (
-                            <Pressable
-                                key={option}
-                                onPress={() => {
-                                    closeSheet();
-                                    onStatusChange(option);
-                                }}
-                                style={[
-                                    styles.statusOption,
-                                    { borderColor: colors.border },
-                                    selected && { backgroundColor: colors.bg },
-                                ]}
-                                accessibilityRole="button"
-                                accessibilityState={{ selected }}
-                                accessibilityLabel={t(`status.${option}`)}
-                            >
-                                <Text style={[styles.statusOptionText, { color: colors.text }]}>{t(`status.${option}`)}</Text>
-                            </Pressable>
-                        );
-                    })}
-                </View>
+                <OptionList
+                    tc={tc}
+                    selected={status}
+                    onSelect={(value) => {
+                        closeSheet();
+                        onStatusChange(value as TaskStatus);
+                    }}
+                    options={STATUS_OPTIONS.map((option) => ({
+                        value: option,
+                        label: t(`status.${option}`),
+                        icon: <View style={[styles.statusDot, { backgroundColor: statusColors[option].text }]} />,
+                    }))}
+                />
             </Sheet>
             <Sheet visible={sheet === 'contexts'} title={t('taskEdit.contextsLabel')} onClose={closeSheet} tc={tc} doneLabel={doneLabel}>
                 <TokenSearch
@@ -648,13 +691,64 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
                 />
             </Sheet>
             <Sheet visible={sheet === 'priority'} title={t('taskEdit.priorityLabel')} onClose={closeSheet} tc={tc} doneLabel={doneLabel}>
-                {renderField('priority', { hideFieldHeading: true })}
+                <OptionList
+                    tc={tc}
+                    selected={priority}
+                    onSelect={(value) => {
+                        closeSheet();
+                        props.setDraftField('priority', value as never);
+                    }}
+                    options={[
+                        { value: '', label: t('common.none'), icon: <Ban size={18} color={tc.secondaryText} /> },
+                        ...[...props.priorityOptions].reverse().map((option) => ({
+                            value: option,
+                            label: t(`priority.${option}`),
+                            hint: PRIORITY_RANK[option],
+                            icon: <Flag size={20} color={priorityColors[option]} fill={priorityColors[option]} />,
+                        })),
+                    ]}
+                />
             </Sheet>
             <Sheet visible={sheet === 'time'} title={tFallback(t, 'taskEdit.timeEstimateLabel', 'Time estimate')} onClose={closeSheet} tc={tc} doneLabel={doneLabel}>
-                {renderField('timeEstimate', { hideFieldHeading: true })}
+                {customTime ? renderField('timeEstimate', { hideFieldHeading: true }) : (
+                    <OptionList
+                        tc={tc}
+                        selected={timeEstimate}
+                        onSelect={(value) => {
+                            if (value === '__custom') {
+                                setCustomTime(true);
+                                return;
+                            }
+                            closeSheet();
+                            props.setDraftField('timeEstimate', value as never);
+                        }}
+                        options={[
+                            ...props.timeEstimateOptions.map((option) => ({
+                                value: option.value,
+                                label: option.value ? option.label : t('common.none'),
+                                icon: option.value ? <Hourglass size={18} color={tc.tint} /> : <Ban size={18} color={tc.secondaryText} />,
+                            })),
+                            { value: '__custom', label: tFallback(t, 'taskEdit.compact.customTime', 'Custom\u2026'), icon: <Plus size={18} color={tc.secondaryText} /> },
+                        ]}
+                    />
+                )}
             </Sheet>
             <Sheet visible={sheet === 'energy'} title={tFallback(t, 'taskEdit.energyLevel', 'Energy level')} onClose={closeSheet} tc={tc} doneLabel={doneLabel}>
-                {renderField('energyLevel', { hideFieldHeading: true })}
+                <OptionList
+                    tc={tc}
+                    selected={energyLevel}
+                    onSelect={(value) => {
+                        closeSheet();
+                        props.setDraftField('energyLevel', value as never);
+                    }}
+                    options={[
+                        { value: '', label: t('common.none'), icon: <Ban size={18} color={tc.secondaryText} /> },
+                        ...props.energyLevelOptions.map((option) => {
+                            const Icon = ENERGY_ICONS[option] ?? BatteryMedium;
+                            return { value: option, label: t(`energyLevel.${option}`), icon: <Icon size={20} color={tc.tint} /> };
+                        }),
+                    ]}
+                />
             </Sheet>
             <Sheet visible={sheet === 'more'} title={tFallback(t, 'common.more', 'More')} onClose={closeSheet} tc={tc} doneLabel={doneLabel}>
                 {moreFields.map((fieldId) => (
@@ -749,6 +843,13 @@ const styles = StyleSheet.create({
     tokenWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     tokenInput: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, fontSize: 16 },
     toolbarButton: { width: 44, height: 40, alignItems: 'center', justifyContent: 'center' },
+    optionRow: { flexDirection: 'row', alignItems: 'center', minHeight: 52, gap: 12, paddingHorizontal: 4 },
+    optionIcon: { width: 28, alignItems: 'center', justifyContent: 'center' },
+    optionLabel: { flex: 1, fontSize: 16 },
+    optionLabelSelected: { fontWeight: '600' },
+    optionHint: { fontSize: 14, fontWeight: '600' },
+    optionCheck: { width: 24, alignItems: 'flex-end' },
+    statusDot: { width: 12, height: 12, borderRadius: 6 },
     statusGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     statusOption: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16, borderWidth: 1 },
     statusOptionText: { fontSize: 14, fontWeight: '600' },
