@@ -490,6 +490,8 @@ function TaskEditModalInner({
     }, [canCompletePreview, draftLifecycle]);
 
     const {
+        contextSuggestionPool,
+        tagSuggestionPool,
         contextTokenSuggestions,
         tagTokenSuggestions,
         frequentContextSuggestions,
@@ -1321,6 +1323,11 @@ function TaskEditModalInner({
                             getSafePickerDateValue={getSafePickerDateValue}
                             onDateChange={onDateChange}
                             onRemoveContext={toggleQuickContextToken}
+                            contextPool={contextSuggestionPool}
+                            tagPool={tagSuggestionPool}
+                            frequentContexts={frequentContextSuggestions}
+                            frequentTags={frequentTagSuggestions}
+                            formatTimeEstimateLabel={formatTimeEstimateLabel}
                             onRemoveTag={toggleQuickTagToken}
                             checklistCount={taskEditDraft?.checklist?.length ?? 0}
                             titleFocused={isTitleInputFocused}

@@ -1,4 +1,4 @@
-import React, { type ReactNode, useEffect, useMemo, useState } from 'react';
+import React, { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
     Dimensions,
     Keyboard,
@@ -16,12 +16,16 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import {
     ArrowLeft,
+    BatteryFull,
+    BatteryLow,
+    BatteryMedium,
     AtSign,
     CalendarDays,
     ChevronDown,
     CornerDownRight,
     Copy,
     Flag,
+    Hourglass,
     ListChecks,
     Plus,
     MoreHorizontal,
@@ -33,6 +37,8 @@ import {
     X,
 } from 'lucide-react-native';
 import {
+    getTaskEditorTokenMatches,
+    type TimeEstimate,
     createDateFormatter,
     formatI18nTemplate,
     getDateFormattingConfig,
@@ -60,10 +66,11 @@ const STATUS_OPTIONS: TaskStatus[] = ['inbox', 'next', 'waiting', 'someday', 're
 const SCHEDULE_FIELDS: TaskEditorFieldId[] = ['startTime', 'dueDate', 'reviewAt', 'recurrence'];
 const HANDLED_FIELDS = new Set<TaskEditorFieldId>([
     'status', 'project', 'section', 'area', 'contexts', 'tags', 'priority', 'description', 'checklist',
+    'timeEstimate', 'energyLevel',
     ...SCHEDULE_FIELDS,
 ]);
 
-type SheetId = 'status' | 'contexts' | 'schedule' | 'tags' | 'priority' | 'more' | 'menu';
+type SheetId = 'status' | 'contexts' | 'schedule' | 'tags' | 'priority' | 'time' | 'energy' | 'more' | 'menu';
 
 type CompactTaskEditFormProps = {
     t: (key: string) => string;
@@ -93,6 +100,11 @@ type CompactTaskEditFormProps = {
     checklistCount: number;
     onRemoveContext: (token: string) => void;
     onRemoveTag: (token: string) => void;
+    contextPool: string[];
+    tagPool: string[];
+    frequentContexts: string[];
+    frequentTags: string[];
+    formatTimeEstimateLabel: (value: TimeEstimate) => string;
     titleFocused: boolean;
     onTitleFocusChange: (focused: boolean) => void;
     descriptionFormat: {
@@ -182,6 +194,91 @@ function Sheet({
     );
 }
 
+const ENERGY_ICONS = { low: BatteryLow, medium: BatteryMedium, high: BatteryFull } as const;
+
+function TokenSearch({
+    prefix,
+    selected,
+    pool,
+    frequent,
+    onToggle,
+    placeholder,
+    tc,
+}: {
+    prefix: '@' | '#';
+    selected: string[];
+    pool: string[];
+    frequent: string[];
+    onToggle: (token: string) => void;
+    placeholder: string;
+    tc: ThemeColors;
+}) {
+    const [query, setQuery] = useState('');
+    const inputRef = useRef<TextInput>(null);
+    useEffect(() => {
+        const timer = setTimeout(() => inputRef.current?.focus(), 350);
+        return () => clearTimeout(timer);
+    }, []);
+    const trimmed = query.trim().replace(/^[@#]+/, '');
+    const typedToken = trimmed ? `${prefix}${trimmed}` : '';
+    const isSelected = (token: string) => selected.some((item) => item.toLowerCase() === token.toLowerCase());
+    const suggestions = (trimmed
+        ? getTaskEditorTokenMatches(pool, typedToken, prefix, 8)
+        : frequent
+    ).filter((token) => !isSelected(token));
+    const showCreate = Boolean(typedToken)
+        && !isSelected(typedToken)
+        && !suggestions.some((token) => token.toLowerCase() === typedToken.toLowerCase());
+    const add = (token: string) => {
+        if (!isSelected(token)) onToggle(token);
+        setQuery('');
+    };
+    const tokenChip = (key: string, label: string, onPress: () => void, trailing?: ReactNode, accent = false) => (
+        <Pressable
+            key={key}
+            onPress={onPress}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            style={[styles.chip, { backgroundColor: accent ? tc.tint : tc.inputBg, borderColor: accent ? tc.tint : tc.border }]}
+        >
+            <Text numberOfLines={1} style={[styles.chipText, { color: accent ? tc.onTint : tc.text }]}>{label}</Text>
+            {trailing}
+        </Pressable>
+    );
+    return (
+        <View style={styles.tokenSearch}>
+            {selected.length > 0 ? (
+                <View style={styles.tokenWrap}>
+                    {selected.map((token) => tokenChip(`selected-${token}`, token, () => onToggle(token), <X size={14} color={tc.onTint} />, true))}
+                </View>
+            ) : null}
+            <TextInput
+                ref={inputRef}
+                value={query}
+                onChangeText={setQuery}
+                onSubmitEditing={() => {
+                    const first = suggestions[0];
+                    if (first && trimmed) add(first);
+                    else if (showCreate) add(typedToken);
+                }}
+                blurOnSubmit={false}
+                submitBehavior="submit"
+                returnKeyType="done"
+                autoCapitalize="none"
+                autoCorrect={false}
+                placeholder={placeholder}
+                placeholderTextColor={tc.secondaryText}
+                style={[styles.tokenInput, { backgroundColor: tc.inputBg, borderColor: tc.border, color: tc.text }]}
+                accessibilityLabel={placeholder}
+            />
+            <View style={styles.tokenWrap}>
+                {suggestions.map((token) => tokenChip(`suggest-${token}`, token, () => add(token)))}
+                {showCreate ? tokenChip('create', typedToken, () => add(typedToken), <Plus size={14} color={tc.tint} />) : null}
+            </View>
+        </View>
+    );
+}
+
 export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
     const {
         t,
@@ -240,6 +337,10 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
     const contexts = splitTokens(draft?.contexts);
     const tags = splitTokens(draft?.tags);
     const priority = draft?.priority || '';
+    const timeEstimate = draft?.timeEstimate || '';
+    const energyLevel = draft?.energyLevel || '';
+    const EnergyIcon = energyLevel ? ENERGY_ICONS[energyLevel] ?? BatteryMedium : BatteryMedium;
+    const waitingFor = status === 'waiting' ? draft?.assignedTo?.trim() : '';
 
     const destinationLabel = project?.title
         ?? area?.name
@@ -303,16 +404,17 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
         </View>
     );
 
-    const toolbarButton = (key: SheetId, label: string, icon: ReactNode) => (
+    const toolbarButton = (key: SheetId, label: string, icon: ReactNode, value?: string) => (
         <Pressable
             key={key}
             onPress={() => setSheet(key)}
             hitSlop={8}
-            style={styles.toolbarButton}
+            style={[styles.toolbarButton, value ? styles.toolbarButtonWithValue : null]}
             accessibilityRole="button"
-            accessibilityLabel={label}
+            accessibilityLabel={value ? `${label}: ${value}` : label}
         >
             {icon}
+            {value ? <Text style={[styles.toolbarValue, { color: tc.tint }]} numberOfLines={1}>{value}</Text> : null}
         </Pressable>
     );
 
@@ -334,8 +436,10 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
 
     const toolButtons = (
         <>
-            {has('tags') ? toolbarButton('tags', t('taskEdit.tagsLabel'), <Tag size={22} color={tags.length ? tc.tint : tc.secondaryText} />) : null}
+            {has('timeEstimate') ? toolbarButton('time', tFallback(t, 'taskEdit.timeEstimateLabel', 'Time estimate'), <Hourglass size={22} color={timeEstimate ? tc.tint : tc.secondaryText} />, timeEstimate ? props.formatTimeEstimateLabel(timeEstimate) : undefined) : null}
+            {has('energyLevel') ? toolbarButton('energy', tFallback(t, 'taskEdit.energyLevel', 'Energy level'), <EnergyIcon size={22} color={energyLevel ? tc.tint : tc.secondaryText} />) : null}
             {has('priority') ? toolbarButton('priority', t('taskEdit.priorityLabel'), <Flag size={22} color={priority ? priorityColors[priority] : tc.secondaryText} />) : null}
+            {has('tags') ? toolbarButton('tags', t('taskEdit.tagsLabel'), <Tag size={22} color={tags.length ? tc.tint : tc.secondaryText} />) : null}
             {has('checklist') ? (
                 <Pressable
                     key="checklist"
@@ -380,7 +484,9 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
                     accessibilityLabel={t('taskStatus.changeStatus')}
                     style={[styles.statusPill, { backgroundColor: currentStatusColors.bg, borderColor: currentStatusColors.border }]}
                 >
-                    <Text style={[styles.statusText, { color: currentStatusColors.text }]}>{t(`status.${status}`)}</Text>
+                    <Text style={[styles.statusText, { color: currentStatusColors.text }]} numberOfLines={1}>
+                        {waitingFor ? `${t(`status.${status}`)} · ${waitingFor}` : t(`status.${status}`)}
+                    </Text>
                 </Pressable>
                 <Pressable
                     onPress={() => setSheet('menu')}
@@ -516,7 +622,15 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
                 </View>
             </Sheet>
             <Sheet visible={sheet === 'contexts'} title={t('taskEdit.contextsLabel')} onClose={closeSheet} tc={tc} doneLabel={doneLabel}>
-                {renderField('contexts', { autoFocusInput: true, hideFieldHeading: true })}
+                <TokenSearch
+                    prefix="@"
+                    selected={contexts}
+                    pool={props.contextPool}
+                    frequent={props.frequentContexts}
+                    onToggle={props.onRemoveContext}
+                    placeholder={tFallback(t, 'taskEdit.compact.searchContexts', 'Search or add a context')}
+                    tc={tc}
+                />
             </Sheet>
             <Sheet visible={sheet === 'schedule'} title={tFallback(t, 'taskEdit.schedulingLabel', 'Scheduling')} onClose={closeSheet} tc={tc} doneLabel={doneLabel}>
                 {SCHEDULE_FIELDS.filter(has).map((fieldId) => (
@@ -524,10 +638,24 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
                 ))}
             </Sheet>
             <Sheet visible={sheet === 'tags'} title={t('taskEdit.tagsLabel')} onClose={closeSheet} tc={tc} doneLabel={doneLabel}>
-                {renderField('tags', { autoFocusInput: true, hideFieldHeading: true })}
+                <TokenSearch
+                    prefix="#"
+                    selected={tags}
+                    pool={props.tagPool}
+                    frequent={props.frequentTags}
+                    onToggle={props.onRemoveTag}
+                    placeholder={tFallback(t, 'taskEdit.compact.searchTags', 'Search or add a tag')}
+                    tc={tc}
+                />
             </Sheet>
             <Sheet visible={sheet === 'priority'} title={t('taskEdit.priorityLabel')} onClose={closeSheet} tc={tc} doneLabel={doneLabel}>
                 {renderField('priority')}
+            </Sheet>
+            <Sheet visible={sheet === 'time'} title={tFallback(t, 'taskEdit.timeEstimateLabel', 'Time estimate')} onClose={closeSheet} tc={tc} doneLabel={doneLabel}>
+                {renderField('timeEstimate', { hideFieldHeading: true })}
+            </Sheet>
+            <Sheet visible={sheet === 'energy'} title={tFallback(t, 'taskEdit.energyLevel', 'Energy level')} onClose={closeSheet} tc={tc} doneLabel={doneLabel}>
+                {renderField('energyLevel', { hideFieldHeading: true })}
             </Sheet>
             <Sheet visible={sheet === 'more'} title={tFallback(t, 'common.more', 'More')} onClose={closeSheet} tc={tc} doneLabel={doneLabel}>
                 {moreFields.map((fieldId) => (
@@ -593,6 +721,7 @@ const styles = StyleSheet.create({
     chipText: { fontSize: 15, fontWeight: '500', flexShrink: 1 },
     dot: { width: 10, height: 10, borderRadius: 5 },
     statusPill: {
+        maxWidth: 170,
         paddingHorizontal: 14,
         paddingVertical: 8,
         borderRadius: 18,
@@ -615,6 +744,11 @@ const styles = StyleSheet.create({
         paddingVertical: 6,
         borderTopWidth: StyleSheet.hairlineWidth,
     },
+    toolbarButtonWithValue: { width: undefined, flexDirection: 'row', gap: 4, paddingHorizontal: 8 },
+    toolbarValue: { fontSize: 13, fontWeight: '600' },
+    tokenSearch: { gap: 12 },
+    tokenWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    tokenInput: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, fontSize: 16 },
     toolbarButton: { width: 44, height: 40, alignItems: 'center', justifyContent: 'center' },
     statusGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     statusOption: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16, borderWidth: 1 },
