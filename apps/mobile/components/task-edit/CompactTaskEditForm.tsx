@@ -729,7 +729,7 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
                                         <row.Icon size={20} color={row.value ? tc.tint : tc.secondaryText} />
                                         <Text style={[styles.scheduleTitle, { color: tc.text }]}>{row.label}</Text>
                                         <Text style={[styles.scheduleCurrent, { color: row.value ? tc.tint : tc.secondaryText }]} numberOfLines={1}>
-                                            {valueText ?? t('common.none')}
+                                            {valueText ?? ''}
                                         </Text>
                                         {row.value ? (
                                             <Pressable
