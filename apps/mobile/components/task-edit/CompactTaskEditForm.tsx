@@ -1,5 +1,6 @@
-import React, { type ReactNode, useMemo, useState } from 'react';
+import React, { type ReactNode, useEffect, useMemo, useState } from 'react';
 import {
+    Keyboard,
     KeyboardAvoidingView,
     Modal,
     Platform,
@@ -14,11 +15,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import {
     ArrowLeft,
-    AtSign,
     CalendarDays,
     ChevronDown,
     Copy,
     Flag,
+    Plus,
     MoreHorizontal,
     MoreVertical,
     Repeat,
@@ -29,6 +30,9 @@ import {
 } from 'lucide-react-native';
 import {
     parseRRuleString,
+    type MarkdownSelection,
+    type MarkdownToolbarActionId,
+    type MarkdownToolbarResult,
     tFallback,
     type Area,
     type Project,
@@ -40,6 +44,7 @@ import type { TaskDraft } from '@mindwtr/core/task-draft';
 import type { ThemeColors } from '@/hooks/use-theme-colors';
 import { useStatusColors } from '@/hooks/use-status-colors';
 import { usePriorityColors } from '@/hooks/use-priority-colors';
+import { MarkdownFormatToolbar } from '../markdown-format-toolbar';
 
 const STATUS_OPTIONS: TaskStatus[] = ['inbox', 'next', 'waiting', 'someday', 'reference', 'done'];
 const SCHEDULE_FIELDS: TaskEditorFieldId[] = ['startTime', 'dueDate', 'reviewAt', 'recurrence'];
@@ -75,6 +80,18 @@ type CompactTaskEditFormProps = {
     pendingDueDate: Date | null;
     getSafePickerDateValue: (dateStr?: string) => Date;
     onDateChange: (event: DateTimePickerEvent, selectedDate?: Date) => void;
+    titleFocused: boolean;
+    onTitleFocusChange: (focused: boolean) => void;
+    descriptionFormat: {
+        focused: boolean;
+        selection: MarkdownSelection;
+        onSelectionChange: (selection: MarkdownSelection) => void;
+        inputRef: React.RefObject<TextInput | null>;
+        canUndo: boolean;
+        onUndo: () => MarkdownSelection | undefined;
+        onApplyAction: (actionId: MarkdownToolbarActionId, selection: MarkdownSelection) => MarkdownToolbarResult | void;
+        onInteractionStart: () => void;
+    };
 };
 
 const splitTokens = (value: string | undefined) => (value ?? '').split(/[\s,]+/).map((token) => token.trim()).filter(Boolean);
@@ -139,7 +156,25 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
         formatDate,
         showDatePicker,
     } = props;
-    const [sheet, setSheet] = useState<SheetId | null>(null);
+    const [sheet, setSheetState] = useState<SheetId | null>(null);
+    const [formatOpen, setFormatOpen] = useState(false);
+    const [keyboardVisible, setKeyboardVisible] = useState(false);
+    const { titleFocused, onTitleFocusChange, descriptionFormat } = props;
+    const setSheet = (next: SheetId | null) => {
+        if (next) Keyboard.dismiss();
+        setSheetState(next);
+    };
+    useEffect(() => {
+        const show = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true));
+        const hide = Keyboard.addListener('keyboardDidHide', () => {
+            setKeyboardVisible(false);
+            TextInput.State.currentlyFocusedInput()?.blur();
+        });
+        return () => {
+            show.remove();
+            hide.remove();
+        };
+    }, []);
     const statusColors = useStatusColors();
     const priorityColors = usePriorityColors();
     const closeSheet = () => setSheet(null);
@@ -227,6 +262,14 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
         </Pressable>
     );
 
+    const toolButtons = (
+        <>
+            {has('tags') ? toolbarButton('tags', t('taskEdit.tagsLabel'), <Tag size={22} color={tags.length ? tc.tint : tc.secondaryText} />) : null}
+            {has('priority') ? toolbarButton('priority', t('taskEdit.priorityLabel'), <Flag size={22} color={priority ? priorityColors[priority] : tc.secondaryText} />) : null}
+            {moreFields.length > 0 ? toolbarButton('more', tFallback(t, 'common.more', 'More'), <MoreHorizontal size={22} color={tc.secondaryText} />) : null}
+        </>
+    );
+
     return (
         <View style={styles.root}>
             <View style={styles.topBar}>
@@ -243,7 +286,7 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
                     {chip('destination', destinationLabel, onOpenDestinationPicker, {
                         color: destinationColor,
                         muted: !project && !area,
-                        trailing: <ChevronDown size={14} color={tc.secondaryText} />,
+                        trailing: <ChevronDown size={16} color={tc.secondaryText} />,
                     })}
                     {project && has('section')
                         ? chip(
@@ -277,15 +320,13 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
             <View style={styles.metaRows}>
                 {has('contexts') ? (
                     <View style={styles.metaRow}>
-                        {contexts.map((context) => chip(context, context, () => setSheet('contexts'), {
-                            icon: <AtSign size={13} color={tc.tint} />,
-                        }))}
-                        {chip(
-                            'add-context',
-                            contexts.length > 0 ? '' : tFallback(t, 'taskEdit.compact.addContext', 'Context'),
-                            () => setSheet('contexts'),
-                            { icon: <AtSign size={13} color={tc.secondaryText} />, muted: true },
-                        )}
+                        {contexts.map((context) => chip(context, context, () => setSheet('contexts')))}
+                        {contexts.length > 0
+                            ? chip('add-context', '', () => setSheet('contexts'), {
+                                icon: <Plus size={16} color={tc.secondaryText} />,
+                                muted: true,
+                            })
+                            : chip('add-context', tFallback(t, 'taskEdit.compact.addContext', '@context'), () => setSheet('contexts'), { muted: true })}
                     </View>
                 ) : null}
                 <Pressable
@@ -317,6 +358,8 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
                     placeholder={t('taskEdit.titleLabel')}
                     placeholderTextColor={tc.secondaryText}
                     style={[styles.titleInput, { color: tc.text }]}
+                    onFocus={() => onTitleFocusChange(true)}
+                    onBlur={() => onTitleFocusChange(false)}
                     multiline
                     accessibilityLabel={t('taskEdit.titleLabel')}
                 />
@@ -334,11 +377,29 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
                 ) : null}
             </ScrollView>
 
-            <View style={[styles.toolbar, { borderColor: tc.border, backgroundColor: tc.bg }]}>
-                {has('tags') ? toolbarButton('tags', t('taskEdit.tagsLabel'), <Tag size={22} color={tags.length ? tc.tint : tc.secondaryText} />) : null}
-                {has('priority') ? toolbarButton('priority', t('taskEdit.priorityLabel'), <Flag size={22} color={priority ? priorityColors[priority] : tc.secondaryText} />) : null}
-                {moreFields.length > 0 ? toolbarButton('more', tFallback(t, 'common.more', 'More'), <MoreHorizontal size={22} color={tc.secondaryText} />) : null}
-            </View>
+            {keyboardVisible ? null : (
+                <View style={[styles.toolbar, { borderColor: tc.border, backgroundColor: tc.bg }]}>
+                    {toolButtons}
+                </View>
+            )}
+            <MarkdownFormatToolbar
+                visible={sheet === null && (titleFocused || descriptionFormat.focused)}
+                selection={descriptionFormat.selection}
+                onSelectionChange={descriptionFormat.onSelectionChange}
+                inputRef={descriptionFormat.focused ? descriptionFormat.inputRef : titleInputRef}
+                t={t}
+                tc={tc}
+                canUndo={descriptionFormat.canUndo}
+                onUndo={descriptionFormat.onUndo}
+                onApplyAction={descriptionFormat.onApplyAction}
+                onInteractionStart={descriptionFormat.onInteractionStart}
+                leadingContent={toolButtons}
+                formatToggle={descriptionFormat.focused ? {
+                    open: formatOpen,
+                    onToggle: () => setFormatOpen((open) => !open),
+                    label: tFallback(t, 'taskEdit.compact.formatting', 'Formatting'),
+                } : undefined}
+            />
 
             <Sheet visible={sheet === 'status'} title={t('taskStatus.changeStatus')} onClose={closeSheet} tc={tc} doneLabel={doneLabel}>
                 <View style={styles.statusGrid}>
@@ -431,22 +492,23 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 5,
-        paddingHorizontal: 10,
-        paddingVertical: 5,
-        borderRadius: 14,
+        paddingHorizontal: 14,
+        paddingVertical: 8,
+        borderRadius: 18,
         borderWidth: StyleSheet.hairlineWidth,
-        maxWidth: 170,
+        maxWidth: 190,
+        minHeight: 38,
         flexShrink: 1,
     },
-    chipText: { fontSize: 13, fontWeight: '500', flexShrink: 1 },
-    dot: { width: 8, height: 8, borderRadius: 4 },
+    chipText: { fontSize: 15, fontWeight: '500', flexShrink: 1 },
+    dot: { width: 10, height: 10, borderRadius: 5 },
     statusPill: {
-        paddingHorizontal: 12,
-        paddingVertical: 5,
-        borderRadius: 14,
+        paddingHorizontal: 14,
+        paddingVertical: 8,
+        borderRadius: 18,
         borderWidth: 1,
     },
-    statusText: { fontSize: 13, fontWeight: '600' },
+    statusText: { fontSize: 15, fontWeight: '600' },
     metaRows: { paddingHorizontal: 16, gap: 8, paddingBottom: 6 },
     metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' },
     scheduleRow: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 36 },

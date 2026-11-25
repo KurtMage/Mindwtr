@@ -1319,6 +1319,21 @@ function TaskEditModalInner({
                             pendingDueDate={pendingDueDate}
                             getSafePickerDateValue={getSafePickerDateValue}
                             onDateChange={onDateChange}
+                            titleFocused={isTitleInputFocused}
+                            onTitleFocusChange={handleTitleInputFocusChange}
+                            descriptionFormat={{
+                                focused: descriptionEditor.isDescriptionInputFocused && !descriptionEditor.descriptionExpanded,
+                                selection: descriptionEditor.descriptionSelection,
+                                onSelectionChange: descriptionEditor.setDescriptionSelection,
+                                inputRef: descriptionEditor.descriptionInputRef,
+                                canUndo: descriptionEditor.descriptionUndoDepth > 0,
+                                onUndo: descriptionEditor.handleDescriptionUndo,
+                                onApplyAction: descriptionEditor.handleDescriptionApplyAction,
+                                onInteractionStart: () => {
+                                    descriptionToolbarInteractionUntilRef.current = Date.now() + 300;
+                                    descriptionEditor.setIsDescriptionInputFocused(true);
+                                },
+                            }}
                         />
                     </View>
                     ) : (
@@ -1525,7 +1540,8 @@ function TaskEditModalInner({
                         t={t}
                         tc={tc}
                         visible={
-                            descriptionEditor.isDescriptionInputFocused
+                            !COMPACT_TASK_EDITOR
+                            && descriptionEditor.isDescriptionInputFocused
                             && editTab === 'task'
                             && !showDescriptionPreview
                             && !descriptionEditor.descriptionExpanded

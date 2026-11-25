@@ -54,6 +54,8 @@ type MarkdownFormatToolbarProps = {
     onApplyAction: (actionId: MarkdownToolbarActionId, selection: MarkdownSelection) => MarkdownToolbarResult | void;
     onInteractionStart?: () => void;
     placement?: 'keyboard' | 'inline';
+    leadingContent?: React.ReactNode;
+    formatToggle?: { open: boolean; onToggle: () => void; label: string };
 };
 
 type KeyboardInsetSnapshot = {
@@ -132,6 +134,8 @@ export function MarkdownFormatToolbar({
     onApplyAction,
     onInteractionStart,
     placement = 'keyboard',
+    leadingContent,
+    formatToggle,
 }: MarkdownFormatToolbarProps) {
     const { width: windowWidth } = useWindowDimensions();
     const adaptiveWindow = useAdaptiveWindow();
@@ -366,8 +370,33 @@ export function MarkdownFormatToolbar({
         }
     };
 
+    const showFormatActions = formatToggle ? formatToggle.open : !leadingContent;
     const toolbarContent = (
         <View style={styles.row}>
+            {leadingContent}
+            {formatToggle ? (
+                <Pressable
+                    focusable={false}
+                    onPressIn={() => {
+                        onInteractionStart?.();
+                        keepInputFocused();
+                    }}
+                    onPress={formatToggle.onToggle}
+                    style={({ pressed }) => [
+                        styles.button,
+                        adaptiveButtonStyle,
+                        { backgroundColor: formatToggle.open || pressed ? tc.filterBg : 'transparent' },
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: formatToggle.open }}
+                    accessibilityLabel={formatToggle.label}
+                    hitSlop={8}
+                >
+                    <Text style={{ color: formatToggle.open ? tc.tint : tc.text, fontSize, fontWeight: '700', textDecorationLine: 'underline' }}>A</Text>
+                </Pressable>
+            ) : null}
+            {showFormatActions ? (
+            <>
             <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -432,6 +461,8 @@ export function MarkdownFormatToolbar({
                     <Ionicons name="arrow-undo-outline" size={iconSize} color={tc.text} />
                 </Pressable>
             </View>
+            </>
+            ) : null}
         </View>
     );
 
