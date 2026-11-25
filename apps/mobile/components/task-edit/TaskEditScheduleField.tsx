@@ -49,6 +49,7 @@ export function TaskEditScheduleField({
     dailyInterval,
     draft,
     fieldId,
+    hideFieldHeading = false,
     formatDate,
     formatDueDate,
     getSafePickerDateValue,
@@ -313,20 +314,23 @@ export function TaskEditScheduleField({
     switch (fieldId) {
         case 'recurrence':
             return (
-                <View style={styles.formGroup}>
+                <View style={[styles.formGroup, hideFieldHeading && { marginBottom: 0, paddingLeft: 32 }]}>
+                    {hideFieldHeading ? null : (
                     <FieldHeading
                         icon={Repeat}
                         label={t('taskEdit.recurrenceLabel')}
                         iconColor={tc.secondaryText}
                         labelStyle={[styles.label, { color: tc.secondaryText }]}
                     />
+                    )}
                     <View style={styles.statusContainer}>
                         {recurrenceOptions.map((option) => (
                             <TouchableOpacity
                                 key={option.value || 'none'}
-                                style={getStatusChipStyle(
-                                    recurrenceRuleValue === option.value || (!option.value && !recurrenceRuleValue)
-                                )}
+                                style={[
+                                    getStatusChipStyle(recurrenceRuleValue === option.value || (!option.value && !recurrenceRuleValue)),
+                                    hideFieldHeading && { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, minHeight: 0 },
+                                ]}
                                 onPress={() => {
                                     if (option.value !== 'weekly') {
                                         setCustomWeekdays([]);
@@ -334,9 +338,10 @@ export function TaskEditScheduleField({
                                     applyRecurrenceEdit({ kind: 'rule', rule: option.value });
                                 }}
                             >
-                                <Text style={getStatusTextStyle(
-                                    recurrenceRuleValue === option.value || (!option.value && !recurrenceRuleValue)
-                                )}>
+                                <Text style={[
+                                    getStatusTextStyle(recurrenceRuleValue === option.value || (!option.value && !recurrenceRuleValue)),
+                                    hideFieldHeading && { fontSize: 14 },
+                                ]}>
                                     {option.label}
                                 </Text>
                             </TouchableOpacity>

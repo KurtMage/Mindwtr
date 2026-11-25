@@ -1323,6 +1323,8 @@ function TaskEditModalInner({
                             getSafePickerDateValue={getSafePickerDateValue}
                             onDateChange={onDateChange}
                             onRemoveContext={toggleQuickContextToken}
+                            applyQuickDate={applyQuickDate}
+                            setShowDatePicker={setShowDatePicker}
                             setDraftField={setDraftField}
                             priorityOptions={priorityOptions}
                             energyLevelOptions={energyLevelOptions}

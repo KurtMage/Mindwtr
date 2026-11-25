@@ -22,7 +22,10 @@ import {
     BatteryLow,
     BatteryMedium,
     AtSign,
+    CalendarClock,
     CalendarDays,
+    CalendarSearch,
+    Clock,
     ChevronDown,
     CornerDownRight,
     Copy,
@@ -34,6 +37,7 @@ import {
     MoreVertical,
     Repeat,
     Share2,
+    SlidersHorizontal,
     Tag,
     Trash2,
     X,
@@ -61,6 +65,7 @@ import {
     type TaskStatus,
 } from '@mindwtr/core';
 import type { TaskDraft } from '@mindwtr/core/task-draft';
+import type { ShowDatePickerMode } from './TaskEditFieldRenderer.types';
 import type { ThemeColors } from '@/hooks/use-theme-colors';
 import { useStatusColors } from '@/hooks/use-status-colors';
 import { usePriorityColors } from '@/hooks/use-priority-colors';
@@ -104,6 +109,8 @@ type CompactTaskEditFormProps = {
     checklistCount: number;
     onRemoveContext: (token: string) => void;
     onRemoveTag: (token: string) => void;
+    applyQuickDate: (mode: 'start' | 'due' | 'review', selectedDate: Date | null) => void;
+    setShowDatePicker: (mode: ShowDatePickerMode) => void;
     contextPool: string[];
     tagPool: string[];
     frequentContexts: string[];
@@ -128,6 +135,20 @@ type CompactTaskEditFormProps = {
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+const startOfToday = () => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return today;
+};
+
+const daysFromToday = (value: string | undefined, due: boolean) => {
+    if (!value) return null;
+    const date = due ? safeParseDueDate(value) : safeParseDate(value);
+    if (!date) return null;
+    const day = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+    return Math.round((day - startOfToday().getTime()) / DAY_MS);
+};
 
 const formatCompactDate = (value: string, due: boolean, t: (key: string) => string) => {
     const date = due ? safeParseDueDate(value) : safeParseDate(value);
@@ -355,6 +376,7 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
     const [sheet, setSheetState] = useState<SheetId | null>(null);
     const [formatOpen, setFormatOpen] = useState(false);
     const [customTime, setCustomTime] = useState(false);
+    const [scheduleAdvanced, setScheduleAdvanced] = useState(false);
     const [checklistVisible, setChecklistVisible] = useState(props.checklistCount > 0);
     useEffect(() => {
         if (props.checklistCount > 0) setChecklistVisible(true);
@@ -381,6 +403,7 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
     const closeSheet = () => {
         setSheet(null);
         setCustomTime(false);
+        setScheduleAdvanced(false);
     };
     const doneLabel = tFallback(t, 'common.done', 'Done');
     const has = (fieldId: TaskEditorFieldId) => availableFields.includes(fieldId);
@@ -675,9 +698,81 @@ export function CompactTaskEditForm(props: CompactTaskEditFormProps) {
                 />
             </Sheet>
             <Sheet visible={sheet === 'schedule'} title={tFallback(t, 'taskEdit.schedulingLabel', 'Scheduling')} onClose={closeSheet} tc={tc} doneLabel={doneLabel}>
-                {SCHEDULE_FIELDS.filter(has).map((fieldId) => (
+                {scheduleAdvanced ? SCHEDULE_FIELDS.filter(has).map((fieldId) => (
                     <React.Fragment key={fieldId}>{renderField(fieldId)}</React.Fragment>
-                ))}
+                )) : (
+                    <View style={styles.scheduleSheet}>
+                        {([
+                            { mode: 'start', field: 'startTime', value: draft?.startTime, label: tFallback(t, 'common.start', 'Start'), Icon: CalendarClock, due: false },
+                            { mode: 'due', field: 'dueDate', value: draft?.dueDate, label: tFallback(t, 'taskEdit.compact.due', 'Due'), Icon: CalendarDays, due: true },
+                            { mode: 'review', field: 'reviewAt', value: draft?.reviewAt, label: tFallback(t, 'taskEdit.compact.review', 'Review'), Icon: CalendarSearch, due: false },
+                        ] as const).filter((row) => has(row.field)).map((row) => {
+                            const offset = daysFromToday(row.value, row.due);
+                            const valueText = row.value ? formatCompactDate(row.value, row.due, t) ?? formatDate(row.value) : null;
+                            const timed = hasTimeComponent(row.value);
+                            const quick = (key: string, label: string, onPress: () => void, selected = false, icon?: ReactNode, iconOnly = false) => (
+                                <Pressable
+                                    key={key}
+                                    onPress={onPress}
+                                    accessibilityRole="button"
+                                    accessibilityState={{ selected }}
+                                    accessibilityLabel={`${row.label}: ${label}`}
+                                    style={[styles.quickChip, { backgroundColor: selected ? tc.tint : tc.inputBg, borderColor: selected ? tc.tint : tc.border }]}
+                                >
+                                    {icon}
+                                    {iconOnly ? null : <Text style={[styles.quickChipText, { color: selected ? tc.onTint : tc.text }]}>{label}</Text>}
+                                </Pressable>
+                            );
+                            return (
+                                <View key={row.mode} style={styles.scheduleBlock}>
+                                    <View style={styles.scheduleHeader}>
+                                        <row.Icon size={20} color={row.value ? tc.tint : tc.secondaryText} />
+                                        <Text style={[styles.scheduleTitle, { color: tc.text }]}>{row.label}</Text>
+                                        <Text style={[styles.scheduleCurrent, { color: row.value ? tc.tint : tc.secondaryText }]} numberOfLines={1}>
+                                            {valueText ?? t('common.none')}
+                                        </Text>
+                                        {row.value ? (
+                                            <Pressable
+                                                onPress={() => props.applyQuickDate(row.mode, null)}
+                                                hitSlop={10}
+                                                accessibilityRole="button"
+                                                accessibilityLabel={formatI18nTemplate(tFallback(t, 'taskEdit.compact.removeToken', 'Remove {token}'), { token: row.label })}
+                                            >
+                                                <X size={18} color={tc.secondaryText} />
+                                            </Pressable>
+                                        ) : null}
+                                    </View>
+                                    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.quickRow}>
+                                        {quick('today', tFallback(t, 'quickDate.today', 'Today'), () => props.applyQuickDate(row.mode, startOfToday()), offset === 0)}
+                                        {quick('tomorrow', tFallback(t, 'quickDate.tomorrow', 'Tomorrow'), () => props.applyQuickDate(row.mode, new Date(startOfToday().getTime() + DAY_MS)), offset === 1)}
+                                        {quick('week', tFallback(t, 'quickDate.nextWeek', 'Next week'), () => props.applyQuickDate(row.mode, new Date(startOfToday().getTime() + 7 * DAY_MS)), offset === 7)}
+                                        {quick('pick', tFallback(t, 'taskEdit.compact.pickDate', 'Pick date'), () => props.setShowDatePicker(row.mode), false, <CalendarDays size={18} color={tc.text} />, true)}
+                                        {row.value ? quick('time', timed ? tFallback(t, 'taskEdit.compact.changeTime', 'Change time') : tFallback(t, 'taskEdit.compact.addTime', 'Add time'), () => props.setShowDatePicker(`${row.mode}-time` as ShowDatePickerMode), false, <Clock size={18} color={timed ? tc.tint : tc.text} />, true) : null}
+                                    </ScrollView>
+                                </View>
+                            );
+                        })}
+                        {has('recurrence') ? (
+                            <View style={styles.scheduleBlock}>
+                                <View style={styles.scheduleHeader}>
+                                    <Repeat size={20} color={hasRecurrence ? tc.tint : tc.secondaryText} />
+                                    <Text style={[styles.scheduleTitle, { color: tc.text }]}>{tFallback(t, 'taskEdit.compact.repeat', 'Repeat')}</Text>
+                                </View>
+                                {renderField('recurrence', { hideFieldHeading: true })}
+                            </View>
+                        ) : null}
+                        <Pressable
+                            onPress={() => setScheduleAdvanced(true)}
+                            accessibilityRole="button"
+                            style={styles.scheduleMore}
+                        >
+                            <SlidersHorizontal size={18} color={tc.secondaryText} />
+                            <Text style={[styles.scheduleMoreText, { color: tc.secondaryText }]}>
+                                {tFallback(t, 'taskEdit.compact.allScheduleOptions', 'Reminders and more options')}
+                            </Text>
+                        </Pressable>
+                    </View>
+                )}
             </Sheet>
             <Sheet visible={sheet === 'tags'} title={t('taskEdit.tagsLabel')} onClose={closeSheet} tc={tc} doneLabel={doneLabel}>
                 <TokenSearch
@@ -839,7 +934,17 @@ const styles = StyleSheet.create({
     },
     toolbarButtonWithValue: { width: undefined, flexDirection: 'row', gap: 4, paddingHorizontal: 8 },
     toolbarValue: { fontSize: 13, fontWeight: '600' },
-    tokenSearch: { gap: 12 },
+    tokenSearch: { gap: 12, paddingBottom: 16 },
+    scheduleSheet: { gap: 18, paddingBottom: 4 },
+    scheduleBlock: { gap: 10 },
+    scheduleHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    scheduleTitle: { fontSize: 16, fontWeight: '600', width: 64 },
+    scheduleCurrent: { flex: 1, fontSize: 15, fontWeight: '500' },
+    quickRow: { gap: 6, paddingLeft: 32 },
+    quickChip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth },
+    quickChipText: { fontSize: 14, fontWeight: '500' },
+    scheduleMore: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
+    scheduleMoreText: { fontSize: 15 },
     tokenWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     tokenInput: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, fontSize: 16 },
     toolbarButton: { width: 44, height: 40, alignItems: 'center', justifyContent: 'center' },
