@@ -516,7 +516,7 @@ export function TaskEditContentField({
                             />
                             <TextInput
                                 ref={descriptionInputRef}
-                                style={[styles.input, styles.textArea, inputStyle, textDirectionStyle]}
+                                style={[styles.input, styles.textArea, inputStyle, hideDescriptionHeader && { backgroundColor: 'transparent', borderWidth: 0, paddingHorizontal: 0, paddingTop: 4, minHeight: 72 }, textDirectionStyle]}
                                 value={descriptionDraft}
                                 onFocus={(event) => {
                                     setIsDescriptionInputFocused(true);
